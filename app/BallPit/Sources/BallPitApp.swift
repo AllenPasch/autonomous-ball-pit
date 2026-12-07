@@ -18,9 +18,11 @@ struct BallPitApp: App {
 /// Full-screen control UI (the same page the ESP32 serves) plus the native connection picker.
 struct ControlScreen: View {
     @EnvironmentObject private var link: LinkController
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ControlWebView(link: link)
+            .onChange(of: scenePhase, initial: true) { _, phase in link.setActive(phase == .active) }
             .ignoresSafeArea()
             .background(Color(red: 0x17 / 255, green: 0x19 / 255, blue: 0x3a / 255))
             #if os(iOS)

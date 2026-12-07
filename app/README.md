@@ -7,6 +7,8 @@ Native SwiftUI shell around the same control UI the ESP32 serves ([`../esp32/web
 
 App Store Connect: **"Ball Pit Controller"** (the name "Ball Pit" is taken), bundle ID `org.openmates.ballpit`, SKU `ballpit`, team Z9B2YFKN2X. iOS and macOS share the bundle ID.
 
+Movement requires matching app and ESP32 versions. The foreground control page samples touch under a short-lived ESP32 ticket. The native shell disconnects when inactive. Stop works independently of the ticket. [Protocol and timeouts](../esp32/README.md#protocol)
+
 ## Layout
 
 | Path | What |
