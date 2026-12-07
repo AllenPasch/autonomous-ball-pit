@@ -1,0 +1,434 @@
+<!doctype html>
+<!-- Ball pit control UI. Single source for the ESP32 web page and the native app.
+     Talks over WebSocket (browser) or the app's native bridge (Wi-Fi or Bluetooth). -->
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#17193a">
+<title>Ball Pit</title>
+<style>
+:root{
+  --pit:#17193a;--floor:#22264f;--line:#363c78;--text:#f3f4ff;--muted:#a3a8dc;
+  --red:#ef3e36;--yellow:#ffc531;--blue:#3d7bff;--green:#31c46c;--orange:#ff8a2b;
+  --font:ui-rounded,"SF Pro Rounded","Nunito","Varela Round",system-ui,sans-serif;
+}
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--pit);color:var(--text);font:16px/1.3 var(--font);overflow:hidden;touch-action:none}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+button:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
+.app{position:fixed;inset:0;display:grid;grid-template-rows:auto 1fr;
+  padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+
+/* plastic ball: the one recurring motif */
+.ball{position:relative;border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.55) 0 7%,rgba(255,255,255,0) 26%),var(--c,var(--blue));
+  box-shadow:inset -6px -10px 18px rgba(0,0,0,.28),0 6px 14px rgba(0,0,0,.35);
+  transition:transform .08s ease,filter .15s ease}
+.ball:active,.ball.on{transform:scale(.94)}
+.ball:disabled{filter:grayscale(1) brightness(.55)}
+
+/* top bar */
+.bar{display:flex;align-items:center;gap:14px;min-height:44px}
+.link{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:var(--floor);font-size:15px}
+.link i{width:10px;height:10px;border-radius:50%;background:var(--muted)}
+.link.ok i{background:var(--green)}.link.bad i{background:var(--red)}
+.who{color:var(--muted);font-size:15px}
+.speed{margin:0 auto;display:flex;align-items:baseline;gap:6px;font-variant-numeric:tabular-nums}
+.speed b{font-size:30px;font-weight:700;letter-spacing:-.02em}.speed span{color:var(--muted);font-size:15px}
+.batt{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:15px;font-variant-numeric:tabular-nums}
+.cell{width:34px;height:16px;border:2px solid var(--muted);border-radius:4px;padding:1px;position:relative}
+.cell::after{content:"";position:absolute;right:-5px;top:4px;width:3px;height:6px;border-radius:0 2px 2px 0;background:var(--muted)}
+.cell i{display:block;height:100%;border-radius:2px;background:var(--green);width:0}
+.fw{padding:9px 16px;border-radius:999px;background:var(--floor);font-size:15px}
+.fw.on{background:var(--orange);color:#2a1400;font-weight:700}
+
+/* play area */
+.play{display:grid;grid-template-columns:1.25fr 1fr 64px;gap:12px;min-height:0}
+.zone{position:relative;border-radius:28px;background:radial-gradient(ellipse at 50% 120%,#2a2f63 0,transparent 70%);overflow:hidden}
+.ring{position:absolute;width:var(--r2);height:var(--r2);margin:calc(var(--r2)/-2) 0 0 calc(var(--r2)/-2);border-radius:50%;
+  border:3px solid var(--line);background:rgba(61,123,255,.08);pointer-events:none;transition:opacity .2s}
+.ring::before,.ring::after{content:"";position:absolute;background:var(--line)}
+.ring::before{left:50%;top:12%;bottom:12%;width:2px;margin-left:-1px}
+.ring::after{top:50%;left:12%;right:12%;height:2px;margin-top:-1px}
+.knob{position:absolute;width:var(--k);height:var(--k);margin:calc(var(--k)/-2) 0 0 calc(var(--k)/-2);--c:var(--blue);pointer-events:none;z-index:1}
+.zone.idle .ring{opacity:.55}
+.hint{position:absolute;left:0;right:0;bottom:14px;text-align:center;color:var(--muted);font-size:15px;pointer-events:none}
+
+.pads{display:grid;grid-template-rows:1fr auto auto;justify-items:center;align-items:center;gap:10px;min-height:0}
+.stop{--c:var(--red);width:min(34vh,30vw,190px);aspect-ratio:1;font-size:clamp(22px,5vh,34px);font-weight:800;letter-spacing:.04em;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.25)}
+.turns{display:flex;gap:22px}
+.turn{--c:var(--yellow);width:min(19vh,17vw,104px);aspect-ratio:1;color:#3a2b00;font-weight:700;font-size:14px;line-height:1.1}
+.turn svg{width:44%;height:44%;display:block;margin:0 auto 2px}
+/* speed limit: vertical slider on the right (landscape), horizontal at the bottom (portrait).
+   Locked by default; hold the lock ball 1 s to unlock, it locks again 4 s after the last change. */
+.speedctl{display:flex;flex-direction:column;align-items:center;gap:10px;min-height:0;padding:4px 0}
+.speedctl .val{font-size:15px;color:var(--muted);text-align:center;line-height:1.2;font-variant-numeric:tabular-nums}
+.speedctl .val b{display:block;color:var(--text);font-size:22px}
+.track{position:relative;flex:1;width:46px;border-radius:23px;background:var(--floor);touch-action:none;min-height:120px}
+.fill{position:absolute;left:0;right:0;bottom:0;border-radius:23px;background:#5a609e;transition:background .2s}
+.thumb{position:absolute;left:50%;width:42px;height:42px;margin:0 0 -21px -21px;--c:#8a90c8;pointer-events:none}
+.speedctl.open .fill{background:var(--green)}.speedctl.open .thumb{--c:var(--green)}
+.lock{--c:#5a609e;width:52px;height:52px;flex:none}
+.lock svg{width:46%;height:46%;position:relative;z-index:1}
+.lock .ringp{position:absolute;inset:-5px;border-radius:50%;background:conic-gradient(var(--yellow) calc(var(--p,0)*1turn),transparent 0);
+  -webkit-mask:radial-gradient(circle,transparent 58%,#000 60%);mask:radial-gradient(circle,transparent 58%,#000 60%)}
+.speedctl.open .lock{--c:var(--green)}
+.speedctl.off{opacity:.4}
+/* messages and overlays */
+.toast{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);padding:10px 18px;border-radius:999px;background:var(--floor);
+  font-size:15px;white-space:nowrap;opacity:0;transition:opacity .2s;pointer-events:none;z-index:5}
+.toast.show{opacity:1}
+.cover{position:absolute;inset:0;border-radius:28px;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+  text-align:center;padding:20px;background:rgba(23,25,58,.9);z-index:3}
+.cover.show{display:flex}
+.cover h2{margin:0;font-size:24px}.cover p{margin:0;color:var(--muted);max-width:34ch}
+.pill{padding:12px 22px;border-radius:999px;background:var(--blue);font-weight:700}
+.pill.alt{background:var(--orange);color:#2a1400}
+.offline{position:fixed;inset:0;border-radius:0;z-index:10;background:rgba(23,25,58,.96)}
+.menu{display:flex;gap:10px}
+.menu .pill{background:var(--floor)}.menu .pill.on{background:var(--blue)}
+.rotate{display:none}
+@media (orientation:portrait){
+  .play{grid-template-columns:1fr;grid-template-rows:1.2fr 1fr auto}
+  .speedctl{flex-direction:row;padding:0 6px}.track{height:46px;width:auto;min-height:0;flex:1}
+  .fill{top:0;bottom:0;right:auto}.thumb{top:50%;left:0;margin:-21px 0 0 -21px}
+  .speedctl .val b{display:inline;font-size:18px;margin-right:4px}
+  .bar{flex-wrap:wrap;gap:8px 12px}.speed{order:5;margin:0}
+  .rotate{display:block;color:var(--muted);font-size:14px;text-align:center}
+}
+#glow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:20}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head>
+<body>
+<div class="app">
+  <header class="bar">
+    <button class="link" id="link" aria-label="Connection"><i></i><span id="linkText">Connecting</span></button>
+    <span class="who" id="who"></span>
+    <div class="speed" aria-live="polite"><b id="kmh">0.0</b><span>km/h</span></div>
+    <div class="batt" title="Battery"><div class="cell"><i id="cell"></i></div><span id="volt">–</span></div>
+    <button class="fw" id="fx" aria-label="Change light effect">Lights</button>
+    <button class="fw" id="fw" aria-pressed="false">Freewheel</button>
+  </header>
+
+  <main class="play">
+    <section class="zone idle" id="zone" aria-label="Drive stick: drag up to drive, down to reverse, sideways to steer">
+      <div class="ring" id="ring"></div>
+      <div class="knob ball" id="knob"></div>
+      <div class="hint" id="hint">Put your thumb here and drag</div>
+      <div class="cover" id="fwCover">
+        <h2>Motors are off</h2>
+        <p>The pit rolls freely. Push it by hand. The board beeps while freewheel is on.</p>
+        <button class="pill alt" id="fwOff">Turn motors on</button>
+      </div>
+      <div class="cover" id="watchCover">
+        <h2 id="watchTitle">Someone else is driving</h2>
+        <p>You can still press STOP.</p>
+        <button class="pill" id="claim" hidden>Take control</button>
+      </div>
+    </section>
+
+    <section class="pads">
+      <button class="ball stop" id="stop">STOP</button>
+      <div class="turns">
+        <button class="ball turn" id="tl" aria-label="Turn left on the spot">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 4 9l5 5"/><path d="M4 9h9a6 6 0 0 1 0 12h-2"/></svg>Turn</button>
+        <button class="ball turn" id="tr" aria-label="Turn right on the spot">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 4 5 5-5 5"/><path d="M20 9h-9a6 6 0 0 0 0 12h2"/></svg>Turn</button>
+      </div>
+      <div class="rotate">Turn your phone sideways for bigger controls</div>
+    </section>
+
+    <section class="speedctl off" id="speedctl" aria-label="Top speed">
+      <div class="val"><b id="spv">40%</b><span id="spk">1.9 km/h</span></div>
+      <div class="track" id="track" role="slider" aria-valuemin="10" aria-valuemax="100" aria-valuenow="40" aria-label="Top speed, locked">
+        <div class="fill" id="fill"></div><div class="thumb ball" id="thumb"></div>
+      </div>
+      <button class="ball lock" id="lock" aria-label="Hold to unlock the speed setting"><span class="ringp" id="ringp"></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path id="shackle" d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+    </section>
+  </main>
+  <div class="toast" id="toast"></div>
+</div>
+
+<div class="cover offline" id="offline">
+  <h2 id="offTitle">Looking for the ball pit</h2>
+  <p id="offText">Join the Wi-Fi network “ballpit”. This page reconnects by itself.</p>
+  <div class="menu" id="linkMenu" hidden>
+    <button class="pill" data-mode="wifi">Wi-Fi</button><button class="pill" data-mode="ble">Bluetooth</button>
+  </div>
+</div>
+
+<canvas id="glow" aria-hidden="true"></canvas>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const WHEEL_M = 0.52, CAP_RPM = 150;           // 6.5" wheel circumference, wheel firmware N_MOT_MAX
+const V_EMPTY = 33, V_FULL = 42;                // 10S pack, for the battery bar
+const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ballpit;
+
+// ---------- link: WebSocket in the browser, native bridge in the app ----------
+const link = {
+  up: false, mode: 'wifi', ws: null,
+  send(t) {
+    if (native) native.postMessage({type: 'send', text: t});
+    else if (this.ws && this.ws.readyState === 1) this.ws.send(t);
+  },
+  start() {
+    if (native) { native.postMessage({type: 'ready'}); return; }
+    const host = location.protocol.startsWith('http') ? location.hostname : '192.168.4.1';
+    const ws = this.ws = new WebSocket('ws://' + host + ':81/');
+    ws.onopen = () => onLink(true, 'wifi');
+    ws.onclose = () => { onLink(false, 'wifi'); setTimeout(() => link.start(), 1000); };
+    ws.onmessage = m => onStatus(JSON.parse(m.data));
+  },
+  choose(mode) { if (native) native.postMessage({type: 'link', mode}); },
+};
+// called by the app
+window.ballpit = {status: s => onStatus(typeof s === 'string' ? JSON.parse(s) : s), link: (up, mode) => onLink(up, mode)};
+function haptic(kind) { if (native) native.postMessage({type: 'haptic', kind}); else if (navigator.vibrate) navigator.vibrate(kind === 'stop' ? 60 : 12); }
+
+// ---------- state ----------
+let seq = 1, st = {me: 0, drv: 0, arm: 0, fw: 0, max: 40, spd: 0, str: 0, note: '', fb: -1};
+let stick = null;                 // {id, ox, oy, x, y}
+let turn = {id: null, dir: 0};
+const canDrive = () => link.up && st.me && !st.fw;
+
+// ---------- stick ----------
+const zone = $('zone'), ring = $('ring'), knob = $('knob');
+function sizes() {
+  const r = Math.max(56, Math.min(zone.clientHeight * 0.3, zone.clientWidth * 0.3, 120));
+  zone.style.setProperty('--r2', 2 * r + 'px'); zone.style.setProperty('--k', r * 0.78 + 'px');
+  return r;
+}
+function restPos() { return [zone.clientWidth * 0.36, zone.clientHeight * 0.55]; }
+function place(ox, oy, x, y) {
+  const r = sizes();
+  ring.style.left = ox + 'px'; ring.style.top = oy + 'px';
+  knob.style.left = ox + x * r + 'px'; knob.style.top = oy + y * r + 'px';
+}
+function rest() { stick = null; zone.classList.add('idle'); const [x, y] = restPos(); place(x, y, 0, 0); render(); }
+function local(e) { const b = zone.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; }
+zone.addEventListener('pointerdown', e => {
+  if (!canDrive() || stick) return;
+  const r = sizes(); let [ox, oy] = local(e);
+  ox = Math.min(Math.max(ox, r), zone.clientWidth - r); oy = Math.min(Math.max(oy, r), zone.clientHeight - r);
+  stick = {id: e.pointerId, ox, oy, x: 0, y: 0};
+  zone.setPointerCapture(e.pointerId); zone.classList.remove('idle'); move(e); haptic('tick'); render();
+});
+function move(e) {
+  if (!stick || e.pointerId !== stick.id) return;
+  const r = sizes(), [px, py] = local(e);
+  let x = (px - stick.ox) / r, y = (py - stick.oy) / r; const m = Math.hypot(x, y);
+  if (m > 1) { x /= m; y /= m; }
+  stick.x = x; stick.y = y; place(stick.ox, stick.oy, x, y);
+}
+zone.addEventListener('pointermove', move);
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => zone.addEventListener(t, e => { if (stick && e.pointerId === stick.id) rest(); }));
+
+// ---------- turn buttons ----------
+[['tl', -1], ['tr', 1]].forEach(([id, dir]) => {
+  const b = $(id);
+  b.addEventListener('pointerdown', e => {
+    if (!canDrive()) return;
+    turn = {id: e.pointerId, dir}; b.setPointerCapture(e.pointerId); b.classList.add('on'); haptic('tick');
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => b.addEventListener(t, e => {
+    if (e.pointerId === turn.id) { turn = {id: null, dir: 0}; b.classList.remove('on'); }
+  }));
+});
+
+// ---------- buttons ----------
+function releaseAll() { rest(); turn = {id: null, dir: 0}; $('tl').classList.remove('on'); $('tr').classList.remove('on'); }
+$('stop').addEventListener('pointerdown', () => { releaseAll(); link.send('stop'); haptic('stop'); });
+$('fw').onclick = () => { releaseAll(); link.send('fw ' + (st.fw ? 0 : 1)); };
+$('fwOff').onclick = () => link.send('fw 0');
+$('claim').onclick = () => link.send('claim');
+const EFFECTS = ['Rainbow', 'Ball pit', 'Warm white', 'Signals only'];
+$('fx').onclick = () => { link.send('fx ' + ((st.fx || 0) + 1) % EFFECTS.length); haptic('tick'); };
+
+// speed slider with hold-to-unlock
+const HOLD_MS = 1000, RELOCK_MS = 4000;
+let speedOpen = false, relockT = null, holdT = null, holdStart = 0, dragging = null, localMax = null, lastSent = 0;
+const sctl = $('speedctl'), track = $('track');
+const vertical = () => !matchMedia('(orientation:portrait)').matches;
+function setOpen(open) {
+  speedOpen = open; sctl.classList.toggle('open', open);
+  $('shackle').setAttribute('d', open ? 'M8 11V8a4 4 0 0 1 7.5-2' : 'M8 11V8a4 4 0 0 1 8 0v3');
+  track.setAttribute('aria-label', open ? 'Top speed' : 'Top speed, locked');
+  haptic('tick'); render();
+}
+function armRelock() { clearTimeout(relockT); relockT = setTimeout(() => setOpen(false), RELOCK_MS); }
+$('lock').addEventListener('pointerdown', e => {
+  if (!link.up || !st.me) return;
+  if (speedOpen) { clearTimeout(relockT); setOpen(false); return; }
+  holdStart = performance.now(); $('lock').setPointerCapture(e.pointerId);
+  const tick = () => {
+    const p = Math.min(1, (performance.now() - holdStart) / HOLD_MS);
+    $('ringp').style.setProperty('--p', p);
+    if (p >= 1) { $('ringp').style.setProperty('--p', 0); setOpen(true); armRelock(); holdT = null; return; }
+    holdT = requestAnimationFrame(tick);
+  };
+  holdT = requestAnimationFrame(tick);
+});
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => $('lock').addEventListener(t, () => {
+  if (holdT) { cancelAnimationFrame(holdT); holdT = null; $('ringp').style.setProperty('--p', 0); }
+}));
+function pctAt(e) {
+  const b = track.getBoundingClientRect();
+  const f = vertical() ? 1 - (e.clientY - b.top) / b.height : (e.clientX - b.left) / b.width;
+  return Math.round(Math.min(100, Math.max(10, 10 + f * 90)) / 5) * 5;
+}
+function setLocal(v) {
+  localMax = v; drawSpeed(v); armRelock();
+  const now = performance.now(); if (now - lastSent > 100) { link.send('max ' + v); lastSent = now; }
+}
+track.addEventListener('pointerdown', e => {
+  if (!speedOpen) { toast('Hold the lock to change the speed'); return; }
+  dragging = e.pointerId; track.setPointerCapture(e.pointerId); setLocal(pctAt(e));
+});
+track.addEventListener('pointermove', e => { if (e.pointerId === dragging) setLocal(pctAt(e)); });
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => track.addEventListener(t, e => {
+  if (e.pointerId !== dragging) return;
+  dragging = null; if (localMax !== null) link.send('max ' + localMax); armRelock();
+}));
+function drawSpeed(v) {
+  const f = (v - 10) / 90;
+  if (vertical()) { $('fill').style.cssText = 'height:' + (f * 100) + '%'; $('thumb').style.cssText = 'bottom:' + (f * 100) + '%;left:50%'; }
+  else { $('fill').style.cssText = 'width:' + (f * 100) + '%'; $('thumb').style.cssText = 'left:' + (f * 100) + '%;top:50%'; }
+  $('spv').textContent = v + '%';
+  $('spk').textContent = (v / 100 * CAP_RPM * WHEEL_M * 60 / 1000).toFixed(1) + ' km/h';
+  track.setAttribute('aria-valuenow', v);
+}
+$('link').onclick = () => { if (native) native.postMessage({type: 'linkMenu'}); };  // app shows its own picker
+document.querySelectorAll('#linkMenu .pill').forEach(b => b.onclick = () => link.choose(b.dataset.mode));
+
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseAll(); link.send(seq++ + ' 0 0'); } });
+window.addEventListener('blur', releaseAll);
+window.addEventListener('resize', () => { if (!stick) rest(); drawSpeed(localMax ?? st.max ?? 40); });
+
+// ---------- send loop: 20 Hz while driving ----------
+function dz(v) { const d = 0.12; return Math.abs(v) < d ? 0 : Math.sign(v) * (Math.abs(v) - d) / (1 - d); }
+function request() {
+  if (turn.dir) return [0, turn.dir * 100];
+  if (!stick) return [0, 0];
+  const spd = -dz(stick.y), str = dz(stick.x) * (1 - 0.5 * Math.abs(spd));
+  return [Math.round(spd * 100), Math.round(str * 100)];
+}
+setInterval(() => { if (canDrive() && !document.hidden) { const [s, t] = request(); link.send(seq++ + ' ' + s + ' ' + t); } }, 50);
+
+// ---------- render ----------
+let toastTimer;
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2500); }
+function onLink(up, mode) {
+  link.up = up; link.mode = mode || link.mode; seq = 1;
+  if (!up) releaseAll();
+  const name = link.mode === 'ble' ? 'Bluetooth' : 'Wi-Fi';
+  $('link').className = 'link ' + (up ? 'ok' : 'bad');
+  $('linkText').textContent = up ? name : 'Offline';
+  $('offline').classList.toggle('show', !up);
+  $('linkMenu').hidden = !native;
+  document.querySelectorAll('#linkMenu .pill').forEach(b => b.classList.toggle('on', b.dataset.mode === link.mode));
+  $('offTitle').textContent = 'Looking for the ball pit';
+  $('offText').textContent = native ? (link.mode === 'ble' ? 'Searching over Bluetooth. Stay within a few metres of the pit.'
+      : 'Join the Wi-Fi network “ballpit” in Settings, then come back.')
+    : 'Join the Wi-Fi network “ballpit”. This page reconnects by itself.';
+  render();
+}
+function onStatus(s) {
+  const wasMe = st.me, prevNote = st.note;
+  if (s.ms !== undefined) clockOffset = s.ms - performance.now();
+  st = s;
+  if (wasMe !== s.me || s.fw) releaseAll();
+  if (s.note && s.note !== prevNote) toast(s.note);
+  render();
+}
+function render() {
+  const drive = link.up && st.me, fw = !!st.fw;
+  $('who').textContent = !link.up ? '' : st.me ? 'You drive' : st.drv ? 'Watching' : 'Nobody drives';
+  const rpm = st.fb >= 0 ? (Math.abs(st.l) + Math.abs(st.r)) / 2 : 0;
+  $('kmh').textContent = (rpm * WHEEL_M * 60 / 1000).toFixed(1);
+  if (st.fb >= 0 && st.fb < 2000) {
+    const v = st.bat / 100, pct = Math.max(0, Math.min(1, (v - V_EMPTY) / (V_FULL - V_EMPTY)));
+    $('volt').textContent = v.toFixed(1) + ' V';
+    $('cell').style.width = pct * 100 + '%';
+    $('cell').style.background = pct < 0.2 ? 'var(--red)' : pct < 0.4 ? 'var(--yellow)' : 'var(--green)';
+  } else { $('volt').textContent = 'no board'; $('cell').style.width = 0; }
+  $('fw').hidden = !drive; $('fx').hidden = !drive;
+  $('fx').textContent = 'Lights: ' + (EFFECTS[st.fx] || EFFECTS[0]); $('fw').classList.toggle('on', fw); $('fw').setAttribute('aria-pressed', fw);
+  $('fw').textContent = fw ? 'Freewheel on' : 'Freewheel';
+  $('fwCover').classList.toggle('show', drive && fw);
+  $('watchCover').classList.toggle('show', link.up && !st.me);
+  $('watchTitle').textContent = st.drv ? 'Someone else is driving' : 'Nobody is driving';
+  $('claim').hidden = !!st.drv;
+  ['tl', 'tr'].forEach(id => $(id).disabled = !drive || fw);
+  sctl.classList.toggle('off', !drive);
+  if (!drive && speedOpen) { speedOpen = false; sctl.classList.remove('open'); }
+  if (dragging === null) { if (localMax !== null && localMax === st.max) localMax = null; drawSpeed(localMax ?? st.max ?? 40); }
+  $('hint').textContent = !drive || fw ? '' : !st.arm && (st.spd || st.str || stick || turn.dir) ? 'Let go, then drive'
+    : stick ? 'Top speed ' + (st.max / 100 * CAP_RPM * WHEEL_M * 60 / 1000).toFixed(1) + ' km/h' : 'Put your thumb here and drag';
+}
+
+
+// ---------- screen-edge glow: mirrors the LED strip (port of lib/ballpit/src/lights.h) ----------
+// Screen top = vehicle front, right = right side, bottom = back, left = left side.
+const LAYOUT = [60, 120, 60, 120];               // keep in step with LED_LAYOUT in include/config.h
+const LIT = {AMBER: [255, 140, 0], RED: [255, 0, 0], OFF: [0, 0, 0]};
+const BLINK_MS = 667, TURN = 15, REVERSE = 5, CORNER = 25;
+const PALETTE = [[239, 62, 54], [255, 197, 49], [61, 123, 255], [49, 196, 108], [255, 138, 43]];
+let clockOffset = 0;                             // ESP32 millis minus performance.now()
+function wheelRgb(h) {
+  h &= 255;
+  if (h < 85) return [255 - h * 3, h * 3, 0];
+  if (h < 170) { h -= 85; return [0, 255 - h * 3, h * 3]; }
+  h -= 170; return [h * 3, 0, 255 - h * 3];
+}
+function effectRgb(i, total, fx, ms) {
+  if (fx === 0) return wheelRgb(Math.floor(i * 256 / total + ms / 20));
+  if (fx === 1) { const ball = Math.floor(i / 6), hash = Math.imul(ball, 2654435761) >>> 0;
+    return PALETTE[((hash >>> 7) + Math.floor(ms / 3000)) % 5]; }
+  if (fx === 2) return [255, 180, 110];
+  return LIT.OFF;
+}
+function ledRgb(i, ms) {
+  let seg = 0, pos = i, len = LAYOUT[0];
+  while (pos >= LAYOUT[seg]) { pos -= LAYOUT[seg]; seg++; } len = LAYOUT[seg];
+  const nearStart = pos * 100 < len * CORNER, nearEnd = (pos + 1) * 100 > len * (100 - CORNER);
+  const left = seg === 3 || (seg === 0 && nearStart) || (seg === 2 && nearEnd);
+  const right = seg === 1 || (seg === 0 && nearEnd) || (seg === 2 && nearStart);
+  const on = ms % BLINK_MS < BLINK_MS / 2, steer = st.str || 0, speed = st.spd || 0;
+  if ((steer <= -TURN && left) || (steer >= TURN && right)) return on ? LIT.AMBER : LIT.OFF;
+  if (speed <= -REVERSE && seg === 2) return on ? LIT.RED : LIT.OFF;
+  if (st.fw) { const p = ms % 2000, k = (40 + (p < 1000 ? p : 2000 - p) * 215 / 1000) / 255; return [255 * k, 120 * k, 0]; }
+  return effectRgb(i, LAYOUT.reduce((a, b) => a + b), st.fx || 0, ms);
+}
+const glow = $('glow'), gx = glow.getContext('2d');
+function drawGlow() {
+  const dpr = devicePixelRatio || 1, w = innerWidth, h = innerHeight;
+  if (glow.width !== w * dpr || glow.height !== h * dpr) { glow.width = w * dpr; glow.height = h * dpr; }
+  gx.setTransform(dpr, 0, 0, dpr, 0, 0); gx.clearRect(0, 0, w, h);
+  if (link.up) {
+    const ms = Math.floor(performance.now() + clockOffset), m = 3, total = LAYOUT.reduce((a, b) => a + b);
+    // edges in strip order: top L->R, right T->B, bottom R->L, left B->T
+    const edges = [[m, m, w - m, m], [w - m, m, w - m, h - m], [w - m, h - m, m, h - m], [m, h - m, m, m]];
+    gx.lineWidth = 8; gx.lineCap = 'butt'; gx.globalCompositeOperation = 'source-over';
+    let i = 0;
+    edges.forEach(([x0, y0, x1, y1], e) => {
+      const n = LAYOUT[e], step = Math.max(1, Math.round(n / 24));  // ~24 glow segments per edge
+      for (let k = 0; k < n; k += step, i += step) {
+        const [r, g, b] = ledRgb(i, ms);
+        if (r + g + b < 10) continue;
+        const a = k / n, c = Math.min(1, (k + step) / n);
+        gx.strokeStyle = `rgb(${r | 0},${g | 0},${b | 0})`; gx.shadowColor = gx.strokeStyle; gx.shadowBlur = 28;
+        gx.beginPath(); gx.moveTo(x0 + (x1 - x0) * a, y0 + (y1 - y0) * a); gx.lineTo(x0 + (x1 - x0) * c, y0 + (y1 - y0) * c); gx.stroke();
+      }
+      i = LAYOUT.slice(0, e + 1).reduce((x, y) => x + y);
+    });
+  }
+  requestAnimationFrame(drawGlow);
+}
+
+rest(); onLink(false, 'wifi'); link.start(); requestAnimationFrame(drawGlow);
+</script>
+</body></html>

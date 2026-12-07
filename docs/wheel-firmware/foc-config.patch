@@ -1,0 +1,35 @@
+# Changes to EFeru/hoverboard-firmware-hack-FOC @ 4f141cb, flashed 7 Dec 2026
+# Apply: git apply foc-config.patch, then pio run -t upload (ST-Link; see docs/notes/2026-12-07-wheel-bench.md)
+diff --git a/Inc/config.h b/Inc/config.h
+index 8f697f4..9856b48 100644
+--- a/Inc/config.h
++++ b/Inc/config.h
+@@ -155,13 +155,13 @@
+ 
+ // Control selections
+ #define CTRL_TYP_SEL    FOC_CTRL        // [-] Control type selection: COM_CTRL, SIN_CTRL, FOC_CTRL (default)
+-#define CTRL_MOD_REQ    VLT_MODE        // [-] Control mode request: OPEN_MODE, VLT_MODE (default), SPD_MODE, TRQ_MODE. Note: SPD_MODE and TRQ_MODE are only available for CTRL_FOC!
++#define CTRL_MOD_REQ    SPD_MODE        // [-] Control mode request: OPEN_MODE, VLT_MODE (default), SPD_MODE, TRQ_MODE. Note: SPD_MODE and TRQ_MODE are only available for CTRL_FOC!
+ #define DIAG_ENA        1               // [-] Motor Diagnostics enable flag: 0 = Disabled, 1 = Enabled (default)
+ 
+ // Limitation settings
+ #define I_MOT_MAX       15              // [A] Maximum single motor current limit
+ #define I_DC_MAX        17              // [A] Maximum stage2 DC Link current limit for Commutation and Sinusoidal types (This is the final current protection. Above this value, current chopping is applied. To avoid this make sure that I_DC_MAX = I_MOT_MAX + 2A)
+-#define N_MOT_MAX       1000            // [rpm] Maximum motor speed limit
++#define N_MOT_MAX       150             // [rpm] Maximum motor speed limit
+ 
+ // Field Weakening / Phase Advance
+ #define FIELD_WEAK_ENA  0               // [-] Field Weakening / Phase Advance enable flag: 0 = Disabled (default), 1 = Enabled
+diff --git a/platformio.ini b/platformio.ini
+index d7612db..00fbe47 100644
+--- a/platformio.ini
++++ b/platformio.ini
+@@ -10,7 +10,7 @@ src_dir     = Src
+ ; Choose one or all variants get built
+ ;
+ ;default_envs = VARIANT_ADC         ; Variant for control via ADC input
+-;default_envs = VARIANT_USART       ; Variant for Serial control via USART3 input
++default_envs = VARIANT_USART       ; Variant for Serial control via USART3 input
+ ;default_envs = VARIANT_NUNCHUK     ; Variant for Nunchuk controlled vehicle build
+ ;default_envs = VARIANT_PPM         ; Variant for RC-Remotes with PPM-Sum signal
+ ;default_envs = VARIANT_PWM         ; Variant for RC-Remotes with PWM signal

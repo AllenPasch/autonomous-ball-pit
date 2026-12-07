@@ -1,0 +1,123 @@
+import CoreBluetooth
+import Foundation
+
+/// Bluetooth LE link to the ESP32 (esp32/src/ble_link.h). Commands go to CMD, status JSON arrives on STATUS.
+/// The first read of STATUS needs an encrypted link, so iOS/macOS asks for the pit's 6-digit PIN once.
+@MainActor
+final class BLELink: NSObject {
+    static let service = CBUUID(string: "6b1d0001-5f1a-4d2e-9c55-ba11b17b0a11")
+    static let command = CBUUID(string: "6b1d0002-5f1a-4d2e-9c55-ba11b17b0a11")
+    static let status = CBUUID(string: "6b1d0003-5f1a-4d2e-9c55-ba11b17b0a11")
+
+    private let onStatus: (String) -> Void
+    private let onState: (Bool) -> Void
+    private var central: CBCentralManager?
+    private var peripheral: CBPeripheral?
+    private var commandChar: CBCharacteristic?
+    private var running = false
+
+    init(onStatus: @escaping (String) -> Void, onState: @escaping (Bool) -> Void) {
+        self.onStatus = onStatus
+        self.onState = onState
+    }
+
+    func start() {
+        running = true
+        if central == nil {
+            central = CBCentralManager(delegate: self, queue: .main)
+        } else {
+            scan()
+        }
+    }
+
+    func stop() {
+        running = false
+        central?.stopScan()
+        if let p = peripheral { central?.cancelPeripheralConnection(p) }
+        peripheral = nil
+        commandChar = nil
+        onState(false)
+    }
+
+    func send(_ text: String) {
+        guard let p = peripheral, let c = commandChar, let data = text.data(using: .utf8) else { return }
+        p.writeValue(data, for: c, type: .withoutResponse)
+    }
+
+    private func scan() {
+        guard running, let central, central.state == .poweredOn, peripheral == nil else { return }
+        // Reuse a bonded, already-connected pit first (e.g. after an app restart).
+        if let known = central.retrieveConnectedPeripherals(withServices: [Self.service]).first {
+            connect(known)
+            return
+        }
+        central.scanForPeripherals(withServices: [Self.service])
+    }
+
+    private func connect(_ p: CBPeripheral) {
+        central?.stopScan()
+        peripheral = p
+        p.delegate = self
+        central?.connect(p)
+    }
+
+    private func lost() {
+        peripheral = nil
+        commandChar = nil
+        onState(false)
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            self.scan()
+        }
+    }
+}
+
+extension BLELink: CBCentralManagerDelegate {
+    nonisolated func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        MainActor.assumeIsolated { self.scan() }
+    }
+
+    nonisolated func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
+                                    advertisementData: [String: Any], rssi RSSI: NSNumber) {
+        MainActor.assumeIsolated { if self.peripheral == nil { self.connect(peripheral) } }
+    }
+
+    nonisolated func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        peripheral.discoverServices([Self.service])
+    }
+
+    nonisolated func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        MainActor.assumeIsolated { self.lost() }
+    }
+
+    nonisolated func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        MainActor.assumeIsolated { if self.running { self.lost() } }
+    }
+}
+
+extension BLELink: CBPeripheralDelegate {
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard let s = peripheral.services?.first(where: { $0.uuid == Self.service }) else { return }
+        peripheral.discoverCharacteristics([Self.command, Self.status], for: s)
+    }
+
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        let chars = service.characteristics ?? []
+        MainActor.assumeIsolated {
+            self.commandChar = chars.first { $0.uuid == Self.command }
+        }
+        if let status = chars.first(where: { $0.uuid == Self.status }) {
+            peripheral.readValue(for: status)  // triggers pairing (PIN) on the first connection
+            peripheral.setNotifyValue(true, for: status)
+        }
+    }
+
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard error == nil, characteristic.uuid == Self.status, let data = characteristic.value,
+              let json = String(data: data, encoding: .utf8) else { return }
+        MainActor.assumeIsolated {
+            self.onState(true)
+            self.onStatus(json)
+        }
+    }
+}
