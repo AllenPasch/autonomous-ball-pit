@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ball Pit update</title>
+<style>body{font:16px system-ui,sans-serif;background:#17193a;color:#eee;max-width:480px;margin:auto;padding:16px}
+button{font:inherit;padding:12px 20px;border:0;border-radius:10px;background:#3d7bff;color:#fff}progress{width:100%}</style>
+</head><body>
+<h2>Update ESP32 firmware</h2>
+<p>Pick <code>firmware.bin</code> from <code>esp32/.pio/build/usb/</code>. The pit must be at rest (or in freewheel).
+Driving is blocked during the upload; the ESP32 restarts afterwards.</p>
+<input id="f" type="file" accept=".bin"><p><button id="go">Upload</button></p>
+<progress id="p" max="100" value="0"></progress><p id="msg"></p>
+<p><a href="/" style="color:#888">Back to driving</a></p>
+<script>
+document.getElementById('go').onclick = () => {
+  const f = document.getElementById('f').files[0], msg = document.getElementById('msg');
+  if (!f) { msg.textContent = 'Choose a .bin file first'; return; }
+  const fd = new FormData(); fd.append('firmware', f, f.name);
+  const x = new XMLHttpRequest();
+  x.upload.onprogress = e => { document.getElementById('p').value = e.loaded / e.total * 100; };
+  x.onload = () => { msg.textContent = x.responseText; };
+  x.onerror = () => { msg.textContent = 'Connection lost – if the upload finished, the ESP32 is restarting.'; };
+  x.open('POST', '/update'); x.send(fd);
+};
+</script></body></html>
