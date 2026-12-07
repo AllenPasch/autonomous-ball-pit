@@ -1,0 +1,59 @@
+# Ball pit safety concept
+
+One teammate stays beside the pit whenever it is in use. The required build is a slow, manually driven ball pit. Obstacle assistance, phone controls and autonomous pickups are optional.
+
+![A driver or navigator requests motion. Onboard checks grant permission. The wheel firmware limits speed and expires stale input. Either physical stop cuts drive power independently.](figures/motion-overview.svg)
+
+<img src="figures/vehicle-concept.jpg" width="520" alt="Concept drawing seen from the front and side. One padded step leads through the open short end. Netting covers the sides, back and roof. The rear drive wheel has a guard, and a red stop button is beside the entrance.">
+
+The team found the **1 × 2 m metal platform** and ordered the **Pi 5 (4 GB), one C1 lidar and eight sonars**. The second red stop goes at the rear. The final wheel mounts, sensor coverage and loaded stopping distance still need testing.
+
+[Build milestones](#build-milestones) · [Control system](#who-can-command-the-wheels) · [Phone mockup](#what-the-driver-sees) · [Sensor placement and vehicle tests](stopping-and-tests.md)
+
+## Build milestones
+
+| Milestone | Commitment | What the team gets |
+|---|---|---|
+| **2 · Wheel proof** | **Required** | **Kitty** uses a laptop, Wi-Fi hotspot and ESP32 to show that the salvaged hoverboard firmware drives the wheels. Wheels raised. The prototype implementation is Kitty’s choice. |
+| **3 · Firmware limits** | **Required** | Keep the milestone 2 setup. The hoverboard motor-board firmware enforces very low speed, limits the acceleration ramp and stops commanding drive when its keepalive expires. |
+| **4 · Rolling platform** | **Required** | Mount the two fixed drive wheels and two front swivel casters. Drive the real platform under supervision, first empty on a closed floor, then with secured ballast. Test the front and rear physical stops. |
+| **5 · Driver assistance (ADAS)** | Optional | Advanced driver assistance lets the Pi veto an ESP32 request. Nav2 checks obstacles using **one type of sensor, either sonar or lidar**. Only the Pi connects to the wheel board over UART, its serial link. |
+| **6 · Ball pit body** | **Required** | **M4, the construction lead,** designs the enclosure, padded front step and wheel guards on the platform. Give M4 the mounting clearances and sightlines before fixing the net or panels. [Placement sketch](stopping-and-tests.md#where-the-sensors-need-to-see) |
+| **7 · More sensing** | Optional | Add the remaining lidar and sonar units selected for driver assistance. Retest the blind spots with the finished body and all sensors running. |
+| **8 · Website and app** | Optional | Add guest and supervisor controls using the same driving rules. The mobile website covers guest use. The app can share its UI and add supported local functions. |
+| **9 · Intention lights** | Optional | Show the vehicle’s current permission, objective or reason for being held. |
+| **10 · Wireless remote** | Optional | A dedicated handheld connects over **Bluetooth to the Raspberry Pi**. It requests manual movement with supervisor-level driving authority and the same onboard stop checks. |
+| **11 · Autonomous trips** | Optional | Nav2 drives to queued map destinations while supervised. Manual takeover, entrance holds, obstacle checks and physical stops still take priority. |
+
+## Who can command the wheels
+
+![Two system diagrams. Initially the laptop reaches the ESP32 over hotspot Wi-Fi, and the ESP32 drives the board directly. With milestone 5 fitted, the ESP32 sends requests only to the Raspberry Pi. The Pi checks the selected sensors and is the sole UART sender to the motor board.](figures/command-paths.svg)
+
+The early laptop operator is present and watches the whole platform, including the rear corners during a turn. In the assisted build, losing the Pi, a required sensor or its obstacle check stops driving. Restoring a connection or clearing an obstacle requires a fresh manual press. The team can still steer around a blocked route if the planner is down and the independent obstacle checks work.
+
+The Bluetooth handheld needs a Pi in the command path even if the team skips milestone 5. Autonomous trips also need a usable map position. A sonar-only milestone 5 can demonstrate a manual veto before the pit can locate itself in the hall.
+
+## What the driver sees
+
+![Two example phones. Teal Fox sees “Obstacle blocks left turn.” The same reason appears beside Teal Fox in the supervisor’s user list. Both screens retain a red octagonal Stop.](figures/driver-and-supervisor.svg)
+
+**Hold Forward to go straight, or hold one turn button to pivot.** Stop stays tappable even with another finger down. It cancels the command and applies that person’s brake. Each connected supervisor sees an obstacle refusal beside the correct guest. The example is in English. The interface also supports German.
+
+Guest steering needs a phone location within **20 m** and at most **60 seconds** old. The check uses the pit’s last known position regardless of age and can pass through a booth wall. The attending supervisor watches the actual path. The current driver has a **2-second** reservation. Manual input preserves queued stops and pauses waypoint driving and new waypoint requests for **10 seconds**. A healthy supervisor round trip to the vehicle is required throughout web driving and autonomous operation.
+
+## Feedback from the team
+
+- Can the teammate walking alongside reach a physical stop from either end?
+- Where would a shoe disappear behind the finished guards during a turn?
+- Which failure should we demonstrate first on the ballasted platform?
+
+[What stops the pit and how to test it](stopping-and-tests.md) · [Detailed project concept](../codex-initial-plan/concepts_brief.md)
+
+<details>
+<summary>Vehicle illustration source</summary>
+
+The built-in image generator produced the concept drawing with this prompt.
+
+> A wide three-quarter concept drawing for a makerspace safety guide, showing the front and one long side of a homemade rideable ball pit. The narrow, padded open entrance and single full-width padded step are on the short front end of a 1 m wide by 2 m long carpeted metal deck. A tall box-shaped mesh net encloses both long sides, the rear and the roof. Low solid padded sidewalls hold the coloured balls. Show two small front swivel casters tucked under the front, and the visible rear hoverboard wheel protected by a rounded close-fitting guard. A red mushroom stop button is accessible beside the front entrance. Restrained technical pen and coloured-pencil illustration on warm white, shallow shadows, entire vehicle in view. No people, text, arrows or logos.
+
+</details>

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="245" viewBox="0 0 680 245" role="img" aria-labelledby="title description">
+<title id="title">Who can stop the pit</title>
+<desc id="description">A teammate attends the pit. A driver or optional navigator requests motion, onboard checks grant permission, and the wheel firmware limits speed and acceleration and expires stale input. Either red button cuts traction power independently.</desc>
+<defs>
+<marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#176854" stroke-width="1.7" stroke-linejoin="round"/></marker>
+<marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#a83c36" stroke-width="1.7" stroke-linejoin="round"/></marker>
+<marker id="arrow-grey" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#47625d" stroke-width="1.7" stroke-linejoin="round"/></marker>
+</defs>
+<g font-family="Inter, Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="680" height="245" rx="0" fill="#fbfaf4" stroke="none" />
+<text x="22" y="35" font-size="25" fill="#193934" font-weight="730" text-anchor="start">A teammate stays beside the pit</text>
+<rect x="22" y="57" width="176" height="74" rx="10" fill="#fff" stroke="#93aaa0" stroke-width="2"/>
+<text x="110" y="88" font-size="21" fill="#193934" font-weight="700" text-anchor="middle">Drive request</text>
+<text x="110" y="111" font-size="16" fill="#47625d" font-weight="400" text-anchor="middle">Driver or optional trip</text>
+<rect x="251" y="57" width="172" height="74" rx="10" fill="#dfede5" stroke="#176854" stroke-width="2"/>
+<text x="337" y="88" font-size="21" fill="#193934" font-weight="700" text-anchor="middle">Drive checks</text>
+<text x="337" y="111" font-size="16" fill="#47625d" font-weight="400" text-anchor="middle">Live link, brakes clear</text>
+<rect x="476" y="57" width="182" height="74" rx="10" fill="#dfede5" stroke="#176854" stroke-width="2"/>
+<text x="567" y="88" font-size="21" fill="#193934" font-weight="700" text-anchor="middle">Wheel firmware</text>
+<text x="567" y="111" font-size="16" fill="#47625d" font-weight="400" text-anchor="middle">Speed, ramp, timeout</text>
+<path d="M202 94H241" stroke="#176854" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
+<path d="M427 94H466" stroke="#176854" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
+<rect x="22" y="154" width="636" height="72" rx="10" fill="#f7ded6" stroke="none" />
+<rect x="46" y="188" width="12" height="12" rx="2" fill="#613b32"/>
+<rect x="39" y="199" width="26" height="5" rx="2" fill="#a77625"/>
+<rect x="34" y="177" width="36" height="15" rx="7" fill="#a83c36"/>
+<text x="80" y="185" font-size="20" fill="#193934" font-weight="720" text-anchor="start">Either physical stop</text>
+<text x="80" y="208" font-size="16" fill="#47625d" font-weight="400" text-anchor="start">Front or rear</text>
+<path d="M296 190H352" stroke="#a83c36" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-red)"/>
+<text x="377" y="185" font-size="20" fill="#193934" font-weight="720" text-anchor="start">Drive power cut</text>
+<text x="377" y="208" font-size="16" fill="#47625d" font-weight="400" text-anchor="start">Reset alone cannot restart.</text>
+</g>
+</svg>

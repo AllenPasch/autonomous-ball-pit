@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="224" viewBox="0 0 680 224" role="img" aria-labelledby="title description">
+<title id="title">Measuring the stopping allowance</title>
+<desc id="description">Start at the first opportunity to detect an obstruction. Include sampling, communication and decision delay, then motion until all exposed edges stop, plus allowance for a person approaching and differences between runs. Measure coast after cutting traction power separately. Segment lengths are illustrative.</desc>
+<defs>
+<marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#176854" stroke-width="1.7" stroke-linejoin="round"/></marker>
+<marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#a83c36" stroke-width="1.7" stroke-linejoin="round"/></marker>
+<marker id="arrow-grey" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#47625d" stroke-width="1.7" stroke-linejoin="round"/></marker>
+</defs>
+<g font-family="Inter, Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="680" height="224" rx="0" fill="#fbfaf4" stroke="none" />
+<text x="22" y="33" font-size="24" fill="#193934" font-weight="730" text-anchor="start">From first detection opportunity to actual rest</text>
+<rect x="22" y="59" width="190" height="57" rx="5" fill="#e7edf4" stroke="none" />
+<rect x="216" y="59" width="177" height="57" rx="5" fill="#e2eee8" stroke="none" />
+<rect x="397" y="59" width="137" height="57" rx="5" fill="#d1e4d8" stroke="none" />
+<rect x="540" y="59" width="118" height="57" rx="5" fill="#f9e9c5" stroke="none" />
+<text x="117" y="84" font-size="19" fill="#193934" font-weight="700" text-anchor="middle">Sensor sample</text>
+<text x="117" y="105" font-size="15" fill="#47625d" font-weight="400" text-anchor="middle">may be delayed</text>
+<text x="304" y="84" font-size="19" fill="#193934" font-weight="700" text-anchor="middle">Command path</text>
+<text x="304" y="105" font-size="15" fill="#47625d" font-weight="400" text-anchor="middle">detect and inhibit</text>
+<text x="465" y="84" font-size="19" fill="#193934" font-weight="700" text-anchor="middle">Motion</text>
+<text x="465" y="105" font-size="15" fill="#47625d" font-weight="400" text-anchor="middle">until rest</text>
+<text x="598" y="84" font-size="19" fill="#193934" font-weight="700" text-anchor="middle">Margin</text>
+<text x="598" y="105" font-size="15" fill="#47625d" font-weight="400" text-anchor="middle">add space</text>
+<path d="M23 126V136H533V126" stroke="#176854" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<text x="278" y="159" font-size="18" fill="#193934" font-weight="650" text-anchor="middle">Measure the loaded edge that travels farthest.</text>
+<text x="22" y="190" font-size="17" fill="#47625d" font-weight="400" text-anchor="start">Repeat for Forward, both pivots, lost input and each physical stop.</text>
+<text x="22" y="212" font-size="17" fill="#47625d" font-weight="400" text-anchor="start">The available clear space must cover edge travel plus the approach margin.</text>
+</g>
+</svg>
