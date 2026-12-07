@@ -9,6 +9,9 @@
 #include <WebServer.h>
 #include <WebSocketsServer.h>
 #include <WiFi.h>
+#include <driver/uart.h>
+#include <hal/uart_ll.h>
+#include <inttypes.h>
 
 #include "config.h"
 #include "drive_gate.h"
@@ -22,7 +25,11 @@
 static WebServer http(80);
 static WebSocketsServer ws(81);
 static DNSServer dns;
-static DriveGate gate(INPUT_TIMEOUT_MS);
+static DriveGate gate;
+static WheelWriter writer;
+static uart_dev_t *const wheelUart = UART_LL_GET_HW(UART_NUM_2);
+static uint32_t lastRxPoll;
+static portMUX_TYPE txLock = portMUX_INITIALIZER_UNLOCKED;
 static hover::FeedbackParser parser;
 static hover::Feedback feedback{};
 static bool haveFeedback = false;
@@ -33,8 +40,7 @@ static Effect effect = Effect::Rainbow;
 static Adafruit_NeoPixel strip(LED_LAYOUT.total(), LED_PIN, NEO_GRB + NEO_KHZ800);
 static bool freewheel = false;  // no frames sent: wheel board times out to zero power
 static bool updating = false;
-static Motion out = {0, 0};  // ramped command actually sent
-static uint32_t lastMotionMs = 0, lastSendMs = 0, lastStatusMs = 0, lastLedMs = 0, noteMs = 0;
+static uint32_t lastMotionMs = 0, lastStatusMs = 0, lastLedMs = 0, noteMs = 0;
 static const char *note = "";
 
 static void setNote(const char *n) {
@@ -43,15 +49,49 @@ static void setNote(const char *n) {
 }
 
 static bool wheelsStill() {
-  return canFreewheel(out, haveFeedback && millis() - feedbackMs < 500, feedback.speedL, feedback.speedR, STILL_RPM);
+  return canFreewheel(writer.out, haveFeedback && millis() - feedbackMs < FEEDBACK_TIMEOUT_MS, feedback.speedL, feedback.speedR, STILL_RPM);
 }
 
-static bool idleFor(uint32_t ms) { return out == Motion{0, 0} && millis() - lastMotionMs >= ms && wheelsStill(); }
+static bool idleFor(uint32_t ms) { return writer.out == Motion{0, 0} && millis() - lastMotionMs >= ms && wheelsStill(); }
 
-static void sendToBoard(Motion m) {
+// A single RX FIFO with no background reader. Bytes in this snapshot arrived
+// after the previous snapshot began. Dating valid frames at that lower bound
+// prevents a delayed loop from turning an old buffer into fresh feedback.
+static void pollFeedback() {
+  const uint32_t now = millis();
+  gate.poll(now);
+  uint8_t bytes[UART_LL_FIFO_DEF_LEN];
+  unsigned n = uart_ll_get_rxfifo_len(wheelUart);
+  uart_ll_read_rxfifo(wheelUart, bytes, n);
+  constexpr uint32_t rxErrors = UART_INTR_RXFIFO_OVF | UART_INTR_FRAM_ERR | UART_INTR_PARITY_ERR;
+  if (uart_ll_get_intraw_mask(wheelUart) & rxErrors) {
+    uart_ll_rxfifo_rst(wheelUart);
+    uart_ll_clr_intsts_mask(wheelUart, rxErrors);
+    parser = {};
+    haveFeedback = false;
+    gate.loseFeedback();
+  } else {
+    for (unsigned i = 0; i < n; ++i) {
+      if (parser.feed(bytes[i], feedback)) {
+        feedbackMs = lastRxPoll;
+        haveFeedback = true;
+        gate.feedback(feedbackMs, now);
+      }
+    }
+  }
+  lastRxPoll = now;
+}
+
+static void serviceWheels() {
+  pollFeedback();
   uint8_t frame[hover::COMMAND_SIZE];
-  hover::buildCommand(m.steer, m.speed, frame);
-  Serial2.write(frame, sizeof frame);
+  portENTER_CRITICAL(&txLock);
+  uint32_t now = millis();
+  if (writer.next(now, uart_ll_is_tx_idle(wheelUart), gate, RAMP, LIMITS, maxPct, frame)) {
+    uart_ll_write_txfifo(wheelUart, frame, sizeof frame);
+    if (!(writer.out == Motion{0, 0})) lastMotionMs = now;
+  }
+  portEXIT_CRITICAL(&txLock);
 }
 
 static void setDriver(int num) {
@@ -60,13 +100,13 @@ static void setDriver(int num) {
 }
 
 static void stopAll() {
-  gate.reset();
-  freewheel = false;  // STOP means hold still: motors back on, holding 0 rpm
+  gate.stop(millis());
+  freewheel = false;
 }
 
 // One handler for both links. `client`: WebSocket number or ble::CLIENT_ID.
 static void onConnect(int client) {
-  if (driver < 0) setDriver(client);
+  if (driver < 0 || driver == client) setDriver(client);
 }
 
 static void onDisconnect(int client) {
@@ -74,8 +114,9 @@ static void onDisconnect(int client) {
 }
 
 static void handleMessage(int client, const char *msg) {
-  unsigned long seq;
-  long speed, steer, val;
+  gate.poll(millis());
+  long val;
+  ControlSample sample;
   if (strcmp(msg, "stop") == 0) {  // anyone may stop
     stopAll();
     setNote("Stopped");
@@ -101,8 +142,8 @@ static void handleMessage(int client, const char *msg) {
       gate.reset();
       setNote("Motors on");
     }
-  } else if (!freewheel && sscanf(msg, "%lu %ld %ld", &seq, &speed, &steer) == 3) {
-    gate.onInput({clampPct(speed), clampPct(steer)}, seq, millis());
+  } else if (!freewheel && parseControl(msg, sample)) {
+    gate.onInput(sample, millis());
   }
 }
 
@@ -110,41 +151,53 @@ static void onWs(uint8_t num, WStype_t type, uint8_t *payload, size_t len) {
   if (type == WStype_CONNECTED) return onConnect(num);
   if (type == WStype_DISCONNECTED) return onDisconnect(num);
   if (type != WStype_TEXT) return;
-  char msg[32];
-  size_t n = len < sizeof msg - 1 ? len : sizeof msg - 1;
-  memcpy(msg, payload, n);
-  msg[n] = 0;
+  char msg[48];
+  if (len >= sizeof msg || memchr(payload, 0, len)) return;
+  memcpy(msg, payload, len);
+  msg[len] = 0;
   handleMessage(num, msg);
 }
 
 static void pollBle() {
   ble::Event e;
   while (ble::next(e)) {
-    if (e.text[0] == 1) onConnect(ble::CLIENT_ID);
-    else if (e.text[0] == 2) onDisconnect(ble::CLIENT_ID);
+    if (e.kind == ble::Resync) {
+      stopAll();
+      onDisconnect(ble::CLIENT_ID);
+      if (ble::connected) onConnect(ble::CLIENT_ID);
+    } else if (e.kind == ble::Connect) onConnect(ble::CLIENT_ID);
+    else if (e.kind == ble::Disconnect) onDisconnect(ble::CLIENT_ID);
     else handleMessage(ble::CLIENT_ID, e.text);
   }
 }
 
-// Status JSON, kept short for BLE notifications (< 200 bytes). "ms" lets the UI sync its edge glow with the strip.
-static void statusFor(int client, uint32_t now, Drive d, char *json, size_t size) {
-  long fbAge = haveFeedback ? (long)(now - feedbackMs) : -1;
+// One opaque ticket is shared by several fresh samples from the current driver.
+static void statusFor(int client, uint32_t now, Drive d, uint64_t ticket, char *json, size_t size) {
+  uint32_t age = now - feedbackMs;
+  long fbAge = haveFeedback ? (long)min(age, (uint32_t)INT32_MAX) : -1;
+  char key[17] = "";
+  if (client == driver && ticket) snprintf(key, sizeof key, "%016" PRIx64, ticket);
   snprintf(json, size,
-           "{\"me\":%d,\"drv\":%d,\"spd\":%d,\"str\":%d,\"arm\":%d,\"max\":%u,\"fw\":%d,\"fx\":%d,\"ms\":%lu,"
+           "{\"key\":\"%s\",\"me\":%d,\"drv\":%d,\"spd\":%d,\"str\":%d,\"arm\":%d,\"max\":%u,\"fw\":%d,\"fx\":%d,\"ms\":%lu,"
            "\"note\":\"%s\",\"fb\":%ld,\"bat\":%d,\"l\":%d,\"r\":%d,\"t\":%d}",
-           client == driver, driver >= 0, d.speed, d.steer, gate.armed(), maxPct, freewheel, (int)effect, (unsigned long)now, note, fbAge, feedback.batVoltage, feedback.speedL, feedback.speedR, feedback.boardTemp);
+           key, client == driver, driver >= 0, d.speed, d.steer, gate.armed(), maxPct, freewheel, (int)effect, (unsigned long)now, note, fbAge, feedback.batVoltage, feedback.speedL, feedback.speedR, feedback.boardTemp);
 }
 
 static void pushStatus(uint32_t now, Drive d) {
   if (*note && now - noteMs > 3000) note = "";
-  char json[220];
+  uint64_t ticket = 0;
+  if (driver >= 0 && !freewheel && !updating) {
+    esp_fill_random(&ticket, sizeof ticket);
+    if (!gate.issue(ticket, now)) ticket = 0;
+  }
+  char json[240];
   for (uint8_t i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) {
     if (!ws.clientIsConnected(i)) continue;
-    statusFor(i, now, d, json, sizeof json);
+    statusFor(i, now, d, ticket, json, sizeof json);
     ws.sendTXT(i, json);
   }
   if (ble::connected) {
-    statusFor(ble::CLIENT_ID, now, d, json, sizeof json);
+    statusFor(ble::CLIENT_ID, now, d, ticket, json, sizeof json);
     ble::send(json);
   }
 }
@@ -178,7 +231,7 @@ static void setupUpdatePage() {
           updating = http.authenticate("ballpit", OTA_PASSWORD) && (freewheel || idleFor(IDLE_MS));
           if (!updating) return;
           stopAll();
-          sendToBoard({0, 0});
+          serviceWheels();
           Update.begin(UPDATE_SIZE_UNKNOWN);
         } else if (!updating) {
           return;
@@ -195,7 +248,17 @@ static void setupUpdatePage() {
 
 void setup() {
   Serial.begin(115200);
-  Serial2.begin(HOVER_BAUD, SERIAL_8N1, HOVER_RX_PIN, HOVER_TX_PIN);
+  uart_config_t config{};
+  config.baud_rate = HOVER_BAUD;
+  config.data_bits = UART_DATA_8_BITS;
+  config.parity = UART_PARITY_DISABLE;
+  config.stop_bits = UART_STOP_BITS_1;
+  config.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
+  config.source_clk = UART_SCLK_APB;
+  ESP_ERROR_CHECK(uart_param_config(UART_NUM_2, &config));
+  ESP_ERROR_CHECK(uart_set_pin(UART_NUM_2, HOVER_TX_PIN, HOVER_RX_PIN, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE));
+  uart_ll_rxfifo_rst(wheelUart);
+  lastRxPoll = millis();
 
   WiFi.mode(WIFI_AP);
   WiFi.softAP(AP_SSID, AP_PASSWORD);
@@ -218,8 +281,10 @@ void setup() {
   ArduinoOTA.setPassword(OTA_PASSWORD);
   ArduinoOTA.onStart([] {
     stopAll();
-    sendToBoard({0, 0});  // upload blocks the loop; the wheel board then times out as well
+    updating = true;
+    serviceWheels();
   });
+  ArduinoOTA.onError([](ota_error_t) { updating = false; gate.reset(); });
   ArduinoOTA.begin();
 
   ble::begin("Ball Pit", BLE_PASSKEY);
@@ -239,28 +304,15 @@ static void drawLights(uint32_t now, Drive d) {
 }
 
 void loop() {
+  pollFeedback();
   dns.processNextRequest();
   ws.loop();
   http.handleClient();
   pollBle();
 
+  serviceWheels();
   uint32_t now = millis();
-  while (Serial2.available()) {
-    if (parser.feed(Serial2.read(), feedback)) {
-      haveFeedback = true;
-      feedbackMs = now;
-    }
-  }
-
-  if (freewheel || updating) gate.reset();
-  Drive d = gate.current(now);
-
-  if (now - lastSendMs >= HOVER_SEND_MS) {
-    lastSendMs = now;
-    out = RAMP.step(out, toMotion(d, LIMITS, maxPct));
-    if (!(out == Motion{0, 0})) lastMotionMs = now;
-    if (!freewheel) sendToBoard(out);
-  }
+  Drive d = gate.current();
   if (now - lastStatusMs >= STATUS_MS) {
     lastStatusMs = now;
     pushStatus(now, d);

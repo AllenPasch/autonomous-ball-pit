@@ -1,11 +1,12 @@
 // Bluetooth LE link for the native app. Same text protocol as the WebSocket:
-//   write  CMD_UUID     "<seq> <speed%> <steer%>", "stop", "claim", "max <pct>", "fw 0|1", "fx <effect>"
+//   write  CMD_UUID     "d|r <ticket> <seq> <speed%> <steer%>", "stop", "claim", "max <pct>", "fw 0|1", "fx <effect>"
 //   notify STATUS_UUID  status JSON (same as the WebSocket push)
 // Pairing needs the 6-digit BLE_PASSKEY (secrets.h); commands require an encrypted, authenticated link.
 // One BLE central at a time. NimBLE callbacks run in their own task, so events go through a queue
 // and are handled in loop().
 #pragma once
 #include <NimBLEDevice.h>
+#include <atomic>
 #include <freertos/queue.h>
 
 namespace ble {
@@ -15,19 +16,29 @@ constexpr const char *CMD_UUID = "6b1d0002-5f1a-4d2e-9c55-ba11b17b0a11";
 constexpr const char *STATUS_UUID = "6b1d0003-5f1a-4d2e-9c55-ba11b17b0a11";
 constexpr int CLIENT_ID = 200;  // driver id used for the BLE central
 
+enum EventKind { Connect, Disconnect, Command, Resync };
 struct Event {
-  char text[32];  // "\x01" connected, "\x02" disconnected, else a command
+  EventKind kind;
+  char text[48];
 };
 
 inline QueueHandle_t queue = nullptr;
 inline NimBLECharacteristic *status = nullptr;
-inline volatile bool connected = false;
+inline std::atomic<bool> connected{false};
+inline std::atomic<uint16_t> mtu{23};
 
-inline void push(const char *t, size_t n) {
-  Event e{};
-  if (n >= sizeof e.text) n = sizeof e.text - 1;
-  memcpy(e.text, t, n);
-  xQueueSend(queue, &e, 0);
+inline void push(EventKind kind, const char *text = nullptr, size_t n = 0) {
+  Event e{kind, {}};
+  if (text) {
+    if (n >= sizeof e.text || memchr(text, 0, n)) return;
+    memcpy(e.text, text, n);
+  }
+  if (xQueueSend(queue, &e, 0) != pdTRUE) {
+    // A discarded event could be a Stop or disconnect. Invalidate all old tickets.
+    xQueueReset(queue);
+    e.kind = Resync;
+    xQueueSend(queue, &e, 0);
+  }
 }
 
 class ServerCb : public NimBLEServerCallbacks {
@@ -37,12 +48,15 @@ class ServerCb : public NimBLEServerCallbacks {
       NimBLEDevice::getServer()->disconnect(info.getConnHandle());
       return;
     }
+    mtu = info.getMTU();
     connected = true;
-    push("\x01", 1);
+    push(Connect);
   }
+  void onMTUChange(uint16_t size, NimBLEConnInfo &) override { mtu = size; }
   void onDisconnect(NimBLEServer *, NimBLEConnInfo &, int) override {
-    if (connected) push("\x02", 1);
+    bool wasConnected = connected;
     connected = false;
+    if (wasConnected) push(Disconnect);
     NimBLEDevice::startAdvertising();
   }
 };
@@ -50,7 +64,7 @@ class ServerCb : public NimBLEServerCallbacks {
 class CmdCb : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic *c, NimBLEConnInfo &) override {
     NimBLEAttValue v = c->getValue();
-    push((const char *)v.data(), v.length());
+    if (connected) push(Command, (const char *)v.data(), v.length());
   }
 };
 
@@ -81,8 +95,10 @@ inline bool next(Event &e) { return queue && xQueueReceive(queue, &e, 0) == pdTR
 
 inline void send(const char *json) {
   if (!connected || !status) return;
-  status->setValue((const uint8_t *)json, strlen(json));
-  status->notify();
+  size_t len = strlen(json);
+  status->setValue((const uint8_t *)json, len);
+  if (len <= (size_t)(mtu.load() - 3)) status->notify();
+  else status->notify((const uint8_t *)"!", 1);  // the app reads the complete characteristic
 }
 
 }  // namespace ble

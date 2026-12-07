@@ -1,0 +1,107 @@
+"""Run the two board-side M3 faults on a BALL_PIT_USART ELF (Unicorn and pyelftools)."""
+import struct
+import sys
+from pathlib import Path
+
+from elftools.elf.elffile import ELFFile
+from unicorn import Uc, UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_MCLASS, UC_MODE_THUMB
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_SP
+
+
+def run(image):
+    cpu = Uc(UC_ARCH_ARM, UC_MODE_MCLASS | UC_MODE_THUMB)
+    cpu.mem_map(0x08000000, 256 * 1024)  # GD32F103RC flash
+    cpu.mem_map(0x20000000, 48 * 1024)   # SRAM
+    cpu.mem_map(0x40010000, 0x2000)      # GPIOA, including its input register
+    with image.open('rb') as src:
+        elf = ELFFile(src)
+        symbols = {s.name: s['st_value'] for s in elf.get_section_by_name('.symtab').iter_symbols()}
+        # Use the vendor HAL layout from this build's debug info.
+        uart = next(d for cu in elf.get_dwarf_info().iter_CUs() for d in cu.iter_DIEs()
+                    if d.tag == 'DW_TAG_variable' and d.attributes.get('DW_AT_name')
+                    and d.attributes['DW_AT_name'].value == b'huart2')
+        while uart.tag != 'DW_TAG_structure_type':
+            uart = uart.get_DIE_from_attribute('DW_AT_type')
+        dma_member = next(d for d in uart.iter_children() if d.attributes.get('DW_AT_name')
+                          and d.attributes['DW_AT_name'].value == b'hdmarx')
+        offset = dma_member.attributes['DW_AT_data_member_location']
+        if offset.form.startswith('DW_FORM_block'):
+            from elftools.dwarf.dwarf_expr import DWARFExprParser
+            op, = DWARFExprParser(elf.get_dwarf_info().structs).parse_expr(offset.value)
+            assert op.op_name == 'DW_OP_plus_uconst'
+            dma_offset = op.args[0]
+        else:
+            dma_offset = offset.value
+        for segment in elf.iter_segments():
+            if segment['p_type'] == 'PT_LOAD' and segment['p_filesz']:
+                cpu.mem_write(segment['p_vaddr'], segment.data())
+
+    return_pc = 0x0803fff0
+
+    def call(name, *args, must_return=True):
+        cpu.reg_write(UC_ARM_REG_SP, 0x2000bef0)
+        cpu.reg_write(UC_ARM_REG_LR, return_pc | 1)
+        for reg, value in zip((UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2), args):
+            cpu.reg_write(reg, value)
+        cpu.emu_start(symbols[name] | 1, return_pc, count=2000)
+        if must_return:
+            assert cpu.reg_read(UC_ARM_REG_PC) == return_pc, name
+
+    def read(name, size):
+        return int.from_bytes(cpu.mem_read(symbols[name], size), 'little')
+
+    # Feed the production USART2 idle/DMA receiver one completed frame at a time.
+    dma_regs = 0x20009600
+    cpu.mem_write(symbols['huart2'] + dma_offset, struct.pack('<I', symbols['hdma_usart2_rx']))
+    cpu.mem_write(symbols['hdma_usart2_rx'], struct.pack('<I', dma_regs))
+    ring_pos = 0
+
+    def receive(speed, tick, corrupt=False):
+        nonlocal ring_pos
+        frame = struct.pack('<HhhH', 0xabcd, 0, speed, 0xabcd ^ speed ^ int(corrupt))
+        cpu.mem_write(symbols['rx_buffer_L'] + ring_pos, frame)
+        ring_pos = (ring_pos + len(frame)) % 64
+        cpu.mem_write(dma_regs + 4, struct.pack('<I', 64 - ring_pos))  # DMA_CNDTR
+        cpu.mem_write(symbols['uwTick'], struct.pack('<I', tick))
+        call('usart2_rx_check')
+        return frame
+
+    for i in range(10):
+        frame = receive(100 + i, 20 * i)
+        assert bytes(cpu.mem_read(symbols['commandL'], 8)) == frame
+    for step in range(1, 162):
+        if step == 120:
+            receive(777, 180 + step * 5, corrupt=True)
+        call('handleTimeout')
+        assert read('ctrlModReq', 1) == (2 if step <= 160 else 0), step
+    if 'accepted_count' in symbols:
+        assert read('accepted_count', 4) == 10
+        assert bytes(cpu.mem_read(symbols['accepted_frames'] + 9 * 8, 8)) == struct.pack('<Ihh', 180, 0, 109)
+    print('Command wire open: OPEN_MODE on service call 161. Board time and physical drive are unmeasured.')
+
+    # Leave the actual GPIO high. Stop at the second pin read, the first iteration of the blocking wait.
+    cpu.mem_write(symbols['enable'], bytes([1]))
+    cpu.mem_write(0x40010808, struct.pack('<I', 2))  # button is PA1 in this build
+    pin_reads = []
+
+    def observe_pin(emu, address, size, data):
+        pin_reads.append(read('enable', 1))
+        if len(pin_reads) == 2:
+            emu.emu_stop()
+
+    pin_read = symbols['HAL_GPIO_ReadPin'] & ~1
+    hook = cpu.hook_add(UC_HOOK_CODE, observe_pin, begin=pin_read, end=pin_read)
+    call('poweroffPressCheck', must_return=False)
+    assert pin_reads == [1, 0], pin_reads
+    cpu.hook_del(hook)
+    cpu.emu_start(cpu.reg_read(UC_ARM_REG_PC) | 1, return_pc, count=2000)
+    assert read('enable', 1) == 0 and cpu.reg_read(UC_ARM_REG_PC) != return_pc
+    cpu.mem_write(0x40010808, bytes(4))  # release after the held-button interval
+    shutdown = symbols['poweroff'] & ~1
+    cpu.emu_start(cpu.reg_read(UC_ARM_REG_PC) | 1, shutdown, count=1000)
+    assert cpu.reg_read(UC_ARM_REG_PC) == shutdown and read('enable', 1) == 0
+    print('Held power button: drive disabled before and throughout the wait; release takes the shutdown path.')
+
+
+if __name__ == '__main__':
+    run(Path(sys.argv[1]))

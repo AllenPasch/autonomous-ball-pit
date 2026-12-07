@@ -13,64 +13,150 @@ void tearDown() {}
 
 static const Drive ZERO = {0, 0}, FWD = {100, 0}, LEFT = {0, -100};
 
-static DriveGate armedGate() {
-  DriveGate g(250);
-  g.onInput(ZERO, 1, 0);
+static bool sample(DriveGate &g, uint64_t ticket, uint32_t seq, Drive drive, uint32_t now, bool held = true) {
+  return g.onInput({ticket, seq, drive, held}, now);
+}
+
+static DriveGate driving(uint32_t start = 0) {
+  DriveGate g;
+  Drive d;
+  g.feedback(start, start);
+  TEST_ASSERT_TRUE(g.issue(11, start));
+  TEST_ASSERT_TRUE(sample(g, 11, 1, ZERO, start, false));
+  TEST_ASSERT_TRUE(g.takeCommand(start, d) && d.isZero());
+  TEST_ASSERT_TRUE(sample(g, 11, 2, FWD, start + 1));
+  TEST_ASSERT_TRUE(g.takeCommand(start + 1, d) && d.speed == 100);
   return g;
 }
 
-void test_starts_stopped_and_needs_release_first() {
-  DriveGate g(250);
-  g.onInput(FWD, 1, 0);
-  TEST_ASSERT_TRUE(g.current(10).isZero());
-  g.onInput(ZERO, 2, 20);
-  g.onInput(FWD, 3, 30);
-  TEST_ASSERT_EQUAL_INT8(100, g.current(40).speed);
+void test_frozen_phone_and_queued_samples_cannot_extend_the_last_ticket() {
+  DriveGate g = driving();
+  Drive d;
+  TEST_ASSERT_TRUE(g.issue(12, 100));  // a new status ping alone cannot renew Forward
+  g.feedback(190, 195);
+  TEST_ASSERT_TRUE(sample(g, 11, 3, FWD, 249));  // delayed, still has the original deadline
+  TEST_ASSERT_TRUE(g.takeCommand(249, d));
+  TEST_ASSERT_FALSE(sample(g, 12, 4, FWD, 250)); // expiry before handling waiting messages
+  TEST_ASSERT_FALSE(g.takeCommand(250, d));      // no zero frames either
+  TEST_ASSERT_FALSE(g.takeCommand(300, d));
+  TEST_ASSERT_TRUE(g.issue(13, 300));
+  TEST_ASSERT_FALSE(sample(g, 13, 5, ZERO, 301));  // centred stick with finger still down
+  TEST_ASSERT_FALSE(g.takeCommand(301, d));
+  TEST_ASSERT_TRUE(sample(g, 13, 6, ZERO, 302, false));
+  TEST_ASSERT_TRUE(sample(g, 13, 7, LEFT, 303));
+  TEST_ASSERT_TRUE(g.takeCommand(303, d) && d.isZero());  // first wire frame must be neutral
+  TEST_ASSERT_TRUE(g.takeCommand(323, d) && d.steer == -100);
 }
 
-void test_fresh_input_keeps_driving() {
-  DriveGate g = armedGate();
-  for (uint32_t s = 2, t = 50; s < 10; s++, t += 50) g.onInput(FWD, s, t);
-  TEST_ASSERT_EQUAL_INT8(100, g.current(450 + 200).speed);
+void test_multiple_new_samples_per_ticket_and_ordered_release() {
+  DriveGate g = driving();
+  Drive d;
+  TEST_ASSERT_TRUE(g.issue(12, 100));
+  TEST_ASSERT_TRUE(sample(g, 12, 3, LEFT, 110));
+  TEST_ASSERT_TRUE(sample(g, 12, 4, ZERO, 120, false));
+  TEST_ASSERT_FALSE(sample(g, 12, 3, FWD, 125));
+  TEST_ASSERT_FALSE(sample(g, 12, 4, FWD, 128));
+  TEST_ASSERT_TRUE(g.takeCommand(130, d) && d.isZero());
+  TEST_ASSERT_TRUE(sample(g, 12, 5, FWD, 180));
+  g.feedback(220, 220);
+  TEST_ASSERT_TRUE(g.takeCommand(349, d) && d.speed == 100);
+  TEST_ASSERT_FALSE(g.takeCommand(350, d));
 }
 
-void test_stale_input_stops_and_disarms() {
-  DriveGate g = armedGate();
-  g.onInput(FWD, 2, 100);
-  TEST_ASSERT_FALSE(g.current(350).isZero());
-  TEST_ASSERT_TRUE(g.current(351).isZero());
-  TEST_ASSERT_FALSE(g.armed());
-  g.onInput(FWD, 3, 400);  // still held after the freeze: not enough
-  TEST_ASSERT_TRUE(g.current(410).isZero());
+void test_lost_feedback_and_backlog_do_not_restart_a_held_control() {
+  DriveGate g = driving();
+  Drive d;
+  TEST_ASSERT_TRUE(g.issue(12, 200));
+  TEST_ASSERT_TRUE(sample(g, 12, 3, FWD, 245));
+  TEST_ASSERT_TRUE(g.takeCommand(249, d));
+  g.feedback(0, 250);  // bytes drained after a stalled main loop
+  TEST_ASSERT_FALSE(g.takeCommand(250, d));
+  TEST_ASSERT_FALSE(g.issue(13, 251));
+  g.feedback(270, 271);
+  TEST_ASSERT_TRUE(g.issue(14, 271));
+  TEST_ASSERT_FALSE(sample(g, 12, 4, FWD, 272));
+  TEST_ASSERT_FALSE(sample(g, 14, 5, FWD, 273));
+  TEST_ASSERT_TRUE(sample(g, 14, 6, ZERO, 274, false));
+  TEST_ASSERT_TRUE(g.takeCommand(274, d) && d.isZero());
 }
 
-void test_repeated_sequence_does_not_renew() {
-  DriveGate g = armedGate();
-  g.onInput(FWD, 5, 100);
-  TEST_ASSERT_FALSE(g.onInput(FWD, 5, 300));
-  TEST_ASSERT_FALSE(g.onInput(FWD, 4, 300));
-  TEST_ASSERT_TRUE(g.current(351).isZero());
-}
-
-void test_input_after_now_was_read_is_not_a_timeout() {
-  DriveGate g = armedGate();
-  g.onInput(LEFT, 2, 1000);
-  TEST_ASSERT_EQUAL_INT8(-100, g.current(999).steer);
-}
-
-void test_reset_requires_release() {
-  DriveGate g = armedGate();
-  g.onInput(FWD, 2, 10);
+void test_stop_reconnect_and_reboot_reject_old_holds() {
+  DriveGate g = driving();
+  Drive d;
+  g.stop(70);  // STOP from a watcher needs no driving ticket
+  g.stop(71);
+  TEST_ASSERT_FALSE(sample(g, 11, 20, FWD, 72));
+  TEST_ASSERT_TRUE(g.takeCommand(73, d) && d.isZero());
+  TEST_ASSERT_FALSE(g.takeCommand(93, d));
   g.reset();
-  TEST_ASSERT_TRUE(g.current(11).isZero());
-  g.onInput(FWD, 1, 20);  // numbering may restart, still needs release
-  TEST_ASSERT_TRUE(g.current(21).isZero());
+  TEST_ASSERT_FALSE(sample(g, 11, 21, ZERO, 95, false));
+  DriveGate rebooted;
+  rebooted.feedback(0, 0);
+  TEST_ASSERT_TRUE(rebooted.issue(99, 0));
+  TEST_ASSERT_FALSE(sample(rebooted, 11, 22, ZERO, 3, false));
+  TEST_ASSERT_FALSE(sample(rebooted, 99, 23, FWD, 4));
 }
 
-void test_clamp_percent() {
-  TEST_ASSERT_EQUAL_INT8(100, clampPct(250));
-  TEST_ASSERT_EQUAL_INT8(-100, clampPct(-1000));
-  TEST_ASSERT_EQUAL_INT8(42, clampPct(42));
+void test_deadlines_across_clock_wrap() {
+  const uint32_t start = UINT32_MAX - 100;
+  DriveGate g = driving(start);
+  Drive d;
+  TEST_ASSERT_TRUE(g.takeCommand(start + 249, d));
+  TEST_ASSERT_FALSE(g.takeCommand(start + 250, d));
+}
+
+void test_control_protocol_requires_a_ticket_and_a_physical_release() {
+  ControlSample s;
+  TEST_ASSERT_TRUE(parseControl("d 0123456789abcdef 4294967295 -100 99", s));
+  TEST_ASSERT_EQUAL_INT8(-100, s.drive.speed);
+  TEST_ASSERT_TRUE(s.held && s.seq == UINT32_MAX && s.ticket == UINT64_C(0x0123456789abcdef));
+  TEST_ASSERT_TRUE(parseControl("r 0123456789abcdef 1 0 0", s));
+  TEST_ASSERT_FALSE(s.held);
+  for (const char *bad : {"1 100 0", "d 123 1 10 0", "r 0123456789abcdef 2 0 1",
+                          "d 0123456789abcdef 4294967296 0 0", "d 0123456789abcdef 3 99999999999 0",
+                          "d 0123456789abcdef 3 1 0 extra", "d 0123456789abcdef -1 0 0"})
+    TEST_ASSERT_FALSE(parseControl(bad, s));
+}
+
+void test_actual_uart_writer_goes_silent_on_each_sender_fault() {
+  const MotionLimits limits{1000, 500, 1000};
+  const Ramp ramp{20, 40};
+  for (bool frozenPhone : {true, false}) {
+    DriveGate gate;
+    WheelWriter writer;
+    uint8_t frame[hover::COMMAND_SIZE];
+    uint64_t ticket = 0;
+    uint32_t seq = 0, lastWritten = 0;
+    // At 200 ms either the sampler freezes just after reading Forward, or feedback stops.
+    for (uint32_t t = 0; t < 800; ++t) {
+      if (t % 10 == 0 && (frozenPhone || t <= 200)) gate.feedback(t, t);
+      if (t % STATUS_MS == 0 && gate.issue(t + 1, t)) ticket = t + 1;
+      if (t % 50 == 0 && (!frozenPhone || t <= 200)) sample(gate, ticket, ++seq, t ? FWD : ZERO, t, t != 0);
+      if (!writer.next(t, true, gate, ramp, limits, 100, frame)) continue;
+      TEST_ASSERT_TRUE(t - lastWritten >= 20);
+      if (t >= 100) TEST_ASSERT_TRUE((int16_t)hover::get16(frame + 4) > 0);
+      TEST_ASSERT_TRUE(t < 450); // includes periodic neutrals
+      lastWritten = t;
+    }
+    TEST_ASSERT_EQUAL_UINT32(440, lastWritten);
+    TEST_ASSERT_TRUE(writer.out == (Motion{0, 0}));
+  }
+}
+
+void test_release_drops_the_esp_ramp_and_busy_uart_never_queues() {
+  DriveGate gate = driving();
+  WheelWriter writer;
+  uint8_t frame[hover::COMMAND_SIZE];
+  MotionLimits limits{1000, 500, 1000};
+  Ramp ramp{20, 40};
+  for (uint32_t t = 20; t <= 100; t += 20) TEST_ASSERT_TRUE(writer.next(t, true, gate, ramp, limits, 100, frame));
+  TEST_ASSERT_TRUE(writer.out.speed > ramp.decelStep);
+  TEST_ASSERT_TRUE(sample(gate, 11, 3, ZERO, 105, false));
+  TEST_ASSERT_FALSE(writer.next(120, false, gate, ramp, limits, 100, frame));
+  TEST_ASSERT_TRUE(writer.next(140, true, gate, ramp, limits, 100, frame));
+  TEST_ASSERT_EQUAL_UINT16(0, hover::get16(frame + 4));
+  gate.reset();
+  TEST_ASSERT_FALSE(writer.next(200, true, gate, ramp, limits, 100, frame));
 }
 
 void test_motion_scales_with_limits_and_speed_limit() {
@@ -189,13 +275,14 @@ void test_lights_freewheel_breathes_orange() {
 
 int main() {
   UNITY_BEGIN();
-  RUN_TEST(test_starts_stopped_and_needs_release_first);
-  RUN_TEST(test_fresh_input_keeps_driving);
-  RUN_TEST(test_stale_input_stops_and_disarms);
-  RUN_TEST(test_repeated_sequence_does_not_renew);
-  RUN_TEST(test_input_after_now_was_read_is_not_a_timeout);
-  RUN_TEST(test_reset_requires_release);
-  RUN_TEST(test_clamp_percent);
+  RUN_TEST(test_frozen_phone_and_queued_samples_cannot_extend_the_last_ticket);
+  RUN_TEST(test_multiple_new_samples_per_ticket_and_ordered_release);
+  RUN_TEST(test_lost_feedback_and_backlog_do_not_restart_a_held_control);
+  RUN_TEST(test_stop_reconnect_and_reboot_reject_old_holds);
+  RUN_TEST(test_deadlines_across_clock_wrap);
+  RUN_TEST(test_control_protocol_requires_a_ticket_and_a_physical_release);
+  RUN_TEST(test_actual_uart_writer_goes_silent_on_each_sender_fault);
+  RUN_TEST(test_release_drops_the_esp_ramp_and_busy_uart_never_queues);
   RUN_TEST(test_motion_scales_with_limits_and_speed_limit);
   RUN_TEST(test_ramp_accelerates_slowly_and_brakes_faster);
   RUN_TEST(test_freewheel_only_when_still);

@@ -4,6 +4,7 @@
 #pragma once
 #include <stdint.h>
 #include "drive_gate.h"
+#include "hover_protocol.h"
 
 struct Motion {
   int16_t steer;
@@ -49,3 +50,23 @@ inline bool canFreewheel(Motion commanded, bool haveFeedback, int16_t rpmL, int1
   auto mag = [](int16_t v) { return v < 0 ? -v : v; };
   return mag(rpmL) <= stillRpm && mag(rpmR) <= stillRpm;
 }
+
+// The sole producer of motor frames. The caller writes directly into an idle UART FIFO.
+constexpr uint32_t HOVER_SEND_MS = 20;
+struct WheelWriter {
+  Motion out{0, 0};
+  uint32_t lastMs = 0;
+
+  bool next(uint32_t now, bool txIdle, DriveGate &gate, const Ramp &ramp,
+            const MotionLimits &limits, uint8_t maxPct, uint8_t frame[hover::COMMAND_SIZE]) {
+    gate.poll(now);
+    if (!gate.armed()) out = {0, 0};
+    if (!txIdle || now - lastMs < HOVER_SEND_MS) return false;
+    Drive d;
+    if (!gate.takeCommand(now, d)) return false;
+    out = d.isZero() ? Motion{0, 0} : ramp.step(out, toMotion(d, limits, maxPct));
+    hover::buildCommand(out.steer, out.speed, frame);
+    lastMs = now;
+    return true;
+  }
+};
