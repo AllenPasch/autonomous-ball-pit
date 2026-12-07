@@ -56,9 +56,10 @@ def run(image):
     cpu.mem_write(symbols['hdma_usart2_rx'], struct.pack('<I', dma_regs))
     ring_pos = 0
 
-    def receive(speed, tick, corrupt=False):
+    def receive(steer, speed, tick, corrupt=False):
         nonlocal ring_pos
-        frame = struct.pack('<HhhH', 0xabcd, 0, speed, 0xabcd ^ speed ^ int(corrupt))
+        checksum = (0xabcd ^ steer ^ speed ^ int(corrupt)) & 0xffff
+        frame = struct.pack('<HhhH', 0xabcd, steer, speed, checksum)
         cpu.mem_write(symbols['rx_buffer_L'] + ring_pos, frame)
         ring_pos = (ring_pos + len(frame)) % 64
         cpu.mem_write(dma_regs + 4, struct.pack('<I', 64 - ring_pos))  # DMA_CNDTR
@@ -66,17 +67,21 @@ def run(image):
         call('usart2_rx_check')
         return frame
 
-    for i in range(10):
-        frame = receive(100 + i, 20 * i)
+    for i in range(129):  # The last accepted command wraps to slot zero of the 128-entry trace.
+        steer, speed, last_tick = -i, 100 + i, 20 * i
+        frame = receive(steer, speed, last_tick)
         assert bytes(cpu.mem_read(symbols['commandL'], 8)) == frame
     for step in range(1, 162):
         if step == 120:
-            receive(777, 180 + step * 5, corrupt=True)
+            receive(0, 777, last_tick + step * 5, corrupt=True)
         call('handleTimeout')
         assert read('ctrlModReq', 1) == (2 if step <= 160 else 0), step
-    if 'accepted_count' in symbols:
-        assert read('accepted_count', 4) == 10
-        assert bytes(cpu.mem_read(symbols['accepted_frames'] + 9 * 8, 8)) == struct.pack('<Ihh', 180, 0, 109)
+    trace_build = 'ramp_trace' in symbols
+    assert ('accepted_count' in symbols) == trace_build
+    assert ('accepted_frames' in symbols) == trace_build
+    if trace_build:
+        assert read('accepted_count', 4) == 129
+        assert bytes(cpu.mem_read(symbols['accepted_frames'], 8)) == struct.pack('<Ihh', last_tick, steer, speed)
     print('Command wire open: OPEN_MODE on service call 161. Board time and physical drive are unmeasured.')
 
     # Leave the actual GPIO high. Stop at the second pin read, the first iteration of the blocking wait.
