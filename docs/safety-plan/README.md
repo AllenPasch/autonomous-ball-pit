@@ -2,7 +2,7 @@
 
 One teammate stays beside the pit whenever it is in use. The required build is a slow, manually driven ball pit. Obstacle assistance, phone controls and autonomous pickups are optional.
 
-![A driver or navigator requests motion. Onboard checks grant permission. The wheel firmware limits speed and expires stale input. Either physical stop cuts drive power independently.](figures/motion-overview.svg)
+![A driver or navigator requests motion. The onboard controller checks that input is fresh. The wheel firmware limits speed and acceleration and times out when serial commands cease. Either physical stop cuts drive power independently.](figures/motion-overview.svg)
 
 <img src="figures/vehicle-concept.jpg" width="520" alt="Concept drawing seen from the front and side. One padded step leads through the open short end. Netting covers the sides, back and roof. The rear drive wheel has a guard, and a red stop button is beside the entrance.">
 
@@ -15,7 +15,7 @@ The team found the **1 × 2 m metal platform** and ordered the **Pi 5 (4 GB), on
 | Milestone | Commitment | What the team gets |
 |---|---|---|
 | **2 · Wheel proof** | **Required** | **Kitty** uses a laptop, Wi-Fi hotspot and ESP32 to show that the salvaged hoverboard firmware drives the wheels. Wheels raised. The prototype implementation is Kitty’s choice. |
-| **3 · Firmware limits** | **Required** | Keep the milestone 2 setup. The hoverboard motor-board firmware enforces very low speed, limits the acceleration ramp and stops commanding drive when its keepalive expires. |
+| **3 · Firmware limits** | **Required** | The ESP32 stops sending serial commands when laptop input expires. The motor board enforces very low wheel speed and acceleration and uses its stock serial timeout to withdraw drive. [Raised-wheel test](../codex-initial-plan/milestone-3/design_draft.md#what-to-record-on-the-raised-wheel-rig) |
 | **4 · Rolling platform** | **Required** | Mount the two fixed drive wheels and two front swivel casters. Drive the real platform under supervision, first empty on a closed floor, then with secured ballast. Test the front and rear physical stops. |
 | **5 · Driver assistance (ADAS)** | Optional | Advanced driver assistance lets the Pi veto an ESP32 request. Nav2 checks obstacles using **one type of sensor, either sonar or lidar**. Only the Pi connects to the wheel board over UART, its serial link. |
 | **6 · Ball pit body** | **Required** | **M4, the construction lead,** designs the enclosure, padded front step and wheel guards on the platform. Reserve mounting space, clear sightlines and protected cable routes before fixing the net or panels. [Placement sketch](stopping-and-tests.md#where-the-sensors-need-to-see) |
@@ -37,7 +37,7 @@ The Bluetooth handheld needs a Pi in the command path even if the team skips mil
 
 ![Two example phones. Teal Fox sees “Obstacle blocks left turn.” The same reason appears beside Teal Fox in the supervisor’s user list. Both screens retain a red octagonal Stop.](figures/driver-and-supervisor.svg)
 
-**Hold Forward to go straight, or hold one turn button to pivot.** Stop stays tappable even with another finger down. It cancels the command and applies that person’s brake. Each connected supervisor sees an obstacle refusal beside the correct guest. The example is in English. The interface also supports German.
+**Hold Forward to go straight, or hold one turn button to pivot.** Stop stays tappable even with another finger down. Any signed-in supervisor or unblocked guest can Stop even with an old driving ping or while someone else is steering. It cancels movement and applies the pressing person’s brake. Each connected supervisor sees an obstacle refusal beside the correct guest. The example is in English. The interface also supports German.
 
 Guest steering needs a phone location within **20 m** and at most **60 seconds** old. The check uses the pit’s last known position regardless of age and can pass through a booth wall. The attending supervisor watches the actual path. The current driver has a **2-second** reservation. Manual input preserves queued stops and pauses waypoint driving and new waypoint requests for **10 seconds**. A healthy supervisor round trip to the vehicle is required throughout web driving and autonomous operation.
 
