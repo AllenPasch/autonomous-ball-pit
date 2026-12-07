@@ -6,7 +6,7 @@
 
 Use the milestone 2 setup with the wheels raised. The ESP32 checks the operator’s laptop input over hotspot Wi-Fi and stops sending motor commands when that input goes stale. The hoverboard motor board caps each wheel’s speed and acceleration ramp. Its stock serial timeout withdraws drive when valid commands stop arriving. [Project brainstorm](../concepts_brief.md) · [Vehicle test plan](../../safety-plan/stopping-and-tests.md#how-we-decide-what-is-ready)
 
-**Bench tests pending.** The team still needs to identify the donor board, obtain Kitty’s working laptop and ESP32 programs, and set the limits for wheel speed, acceleration and time to lose drive.
+**Bench tests pending.** The team still needs to identify the donor board, obtain Kitty’s working laptop and ESP32 programs, and set the limits for wheel speed, acceleration and time to lose drive. The selected 10-inch Cool&Fun pneumatic hub wheels are nominally Ø254 mm at a stated 35 psi. Each wheel RPM corresponds to about 0.01330 m/s in straight travel with no slip. The numerical bench cap is still open. Measure loaded rollout and stopping travel for the floor limit. [Selected wheels and speed conversion](../platform-and-wheels.md#maximum-velocity)
 
 ## The problem
 

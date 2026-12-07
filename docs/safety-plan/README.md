@@ -6,7 +6,7 @@ One teammate stays beside the pit whenever it is in use. The required build is a
 
 <img src="figures/vehicle-concept.jpg" width="520" alt="Concept drawing seen from the front and side. One padded step leads through the open short end. Netting covers the sides, back and roof. The rear drive wheel has a guard, and a red stop button is beside the entrance.">
 
-The team found the **1 × 2 m metal platform** and ordered the **Pi 5 (4 GB), one C1 lidar and eight sonars**. The second red stop goes at the rear. The final wheel mounts, sensor coverage and loaded stopping distance still need testing.
+The base is a carpeted **1 × 2 m Mott Praktikus Light Nr. 11003**. The deck with its panel weighs **34 kg**. The two rear drives are **10-inch Cool&Fun pneumatic hub wheels** (Ø254 mm, 35 psi). The team ordered the **Pi 5 (4 GB), one C1 lidar and eight sonars**. The second red stop goes at the rear. Wheel loads, sensor coverage and loaded stopping distance still need testing. [Hardware and axle placement](../codex-initial-plan/platform-and-wheels.md)
 
 [Build milestones](#build-milestones) · [Control system](#who-can-command-the-wheels) · [Phone mockup](#what-the-driver-sees) · [Sensor placement and vehicle tests](stopping-and-tests.md)
 
@@ -21,7 +21,7 @@ The team found the **1 × 2 m metal platform** and ordered the **Pi 5 (4 GB), on
 | **6 · Ball pit body** | **Required** | **M4, the construction lead,** designs the enclosure, padded front step and wheel guards on the platform. Reserve mounting space, clear sightlines and protected cable routes before fixing the net or panels. [Placement sketch](stopping-and-tests.md#where-the-sensors-need-to-see) |
 | **7 · Sensor installation** | Optional | Mount and wire all remaining sensors, including the front entrance sensor and the lidar and sonar units selected for driver assistance. Test the automatic boarding hold and check blind spots during both turns with all sensors running. |
 | **8 · Website and app** | Optional | Add guest and supervisor controls using the same driving rules. The mobile website covers guest use. The app can share its UI and add supported local functions. |
-| **9 · Intention lights** | Optional | Show the vehicle’s current permission, objective or reason for being held. |
+| **9 · Intention lights** | Optional | Keep the 40C3 state colour visible. Blink the turning side amber and the rear pale white for any permitted reverse travel. [Signal layout](stopping-and-tests.md#exterior-light-signals) |
 | **10 · Wireless remote** | Optional | A dedicated handheld connects over **Bluetooth to the Raspberry Pi**. It requests manual movement with supervisor-level driving authority and the same onboard stop checks. |
 | **11 · Autonomous trips** | Optional | Nav2 drives to queued map destinations while supervised. Manual takeover, entrance holds, obstacle checks and physical stops still take priority. |
 

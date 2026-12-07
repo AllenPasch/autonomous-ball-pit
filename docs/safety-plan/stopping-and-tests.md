@@ -36,11 +36,23 @@ Nav2’s Collision Monitor can use either sonar ranges or laser scans to veto co
 - **On an autonomous trip**, an extra pickup may add up to 25% to the remaining distance per addition and must preserve the next 10 m of the accepted path exactly. An obstacle can still stop the trip anywhere along that path. If the route is blocked, notify users with waypoints and all connected supervisors.
 - **Optional Bluetooth handheld** uses an authenticated, encrypted link to the Pi. Pre-enrol authorised supervisors or their devices before the event. Loss of the active remote ends its command even with another supervisor online. Reconnecting requires fresh input.
 
-The **optional intention lights** show the first condition that applies.
+## Exterior light signals
+
+The optional lights keep a steady 40C3 status colour visible. Use the first condition that applies. [40C3 palette](https://events.ccc.de/congress/2026/infos/styleguide/)
 
 | 🔴 Red | 🟡 Yellow | 🟢 Green | 🔵 Blue |
 |---|---|---|---|
 | Stop, entrance hold or fault | Only automatic boarding holds the pit | Permitted, with a driving objective | Permitted, idle |
+
+Use separate indicator segments for the accepted chassis movement. Left and right are relative to the front entrance.
+
+| Movement | What someone beside the pit sees |
+|---|---|
+| Left or right turn, including a pivot | Both corners on the turning side flash amber `#FAB93E` together. The opposite side keeps its steady status colour. |
+| Backward travel, if enabled after the rear is protected and tested | Rear-facing reverse segments blink pale white using the palette neutral `#DFEED5`. A pivot has zero backward chassis travel, even when one wheel runs backward. |
+| Straight forward, idle, refused movement or stop | Direction segments stop blinking. The steady status remains visible, including red for a safety stop and yellow for a boarding-only hold. |
+
+Use the accepted manual or autonomous motion after the onboard checks. A queued waypoint or a denied reverse request cannot light a direction signal. Keep status lighting powered when a physical stop disconnects traction.
 
 ## How we decide what is ready
 
@@ -49,9 +61,10 @@ The **optional intention lights** show the first condition that applies.
 | When | Demonstrate it on the vehicle |
 |---|---|
 | **Wheel bench · 2–3** | Check direction, speed cap and ramp on the identified donor board and battery. Freeze the laptop with the ESP32 running and the cable connected. Verify UART commands cease and time left and right drive withdrawal separately. Repeat after a power cycle with saved settings. Unplug UART in a separate run. Repeat the freeze test with the Pi when fitted. [Timing procedure](../codex-initial-plan/milestone-3/wheel-limits-and-timeout.md#what-to-record-on-the-raised-wheel-rig) |
-| **Bare platform · 4** | Check attachments, caster loads and tipping with weight at the front step position and corners. Start empty. Progress to secured ballast representing two seated adults (140 kg) and three standing adults (210 kg). Measure Forward and both pivots on the intended surfaces. Press each physical button independently and measure the coast. Check that the parked chassis stays put as weight transfers during boarding. |
+| **Bare platform · 4** | Trial the 200 mm rear axle setback. Weigh all four contacts and check the mounts, traction and tipping as ballast moves to the step, rear edge and corners. Start empty. Progress to secured ballast representing two seated adults (140 kg) and three standing adults (210 kg). Measure Forward and both pivots on the intended surfaces. Press each physical button independently and measure the coast. Check that the parked chassis stays put as weight transfers during boarding. |
 | **Body (6) and optional sensing (5, 7)** | Reweigh the finished vehicle and repeat stops and stability tests. At milestone 7, test coverage with the step, guards and net installed. Disconnect the entrance sensor and verify drive is inhibited. Re-enter the clear entrance at nine seconds. Compare a covered cord with a restrained obstruction. Stop pushing on sustained lack of chassis progress, even if a wheel spins. |
 | **Interfaces and trips · 8–11 as fitted** | During a held turn, have a different unblocked user press Stop with a mismatched driving ping. Verify their brake takes effect immediately and older movement stays cancelled. Hide the active phone, lose the last supervisor and disconnect the handheld. Verify the driver and supervisor see the same refusal. Check the Pi under navigation load. Block the next waypoint, steer around it if safe and verify the queue resumes from the actual position. |
+| **Lights · 9** | Observe both pivots from front and rear. Only the turning side flashes. With traction disabled, exercise a permitted reverse indication and a rejected reverse request. Apply Stop mid-turn and verify the direction blink clears while red stays visible with traction power cut. |
 | **Proposed venue routes** | Walk the same-level route with the finished footprint. Check turns, boarding space, escape-route clearance, crowd sightlines and link coverage in the event layout. The plan assumes organiser permission. |
 
-**Before carrying riders**, measure the farthest any loaded edge travels from the earliest detectable hazard to rest. Add space for an approaching person and run-to-run variation. That total must fit in the space the team can reliably see or sense and keep clear. Include the rear corner during a pivot. A slow platform can still pin a foot against a wall. Repeat after changing the load, mounts, speed or sensing. The reported 700 kg rating applies to the original platform. The assembled vehicle still needs these measurements.
+**Before carrying riders**, measure the farthest any loaded edge travels from the earliest detectable hazard to rest. Add space for an approaching person and run-to-run variation. That total must fit in the space the team can reliably see or sense and keep clear. Include the rear corner during a pivot. A slow platform can still pin a foot against a wall. Repeat after changing the load, mounts, speed or sensing. The plate’s **750 kg/m²** distributed live-load rating applies to the original stage supports. Check wheel mounts and concentrated loads on the converted chassis. [Platform label and load cases](../codex-initial-plan/platform-and-wheels.md)
