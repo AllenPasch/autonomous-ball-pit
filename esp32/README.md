@@ -1,6 +1,6 @@
 # ESP32 drive controller (milestones 2–3)
 
-iPhone app (Wi-Fi or Bluetooth LE) or hotspot browser → ESP32 → UART → wheel board. The milestone 2 raised-wheel run used a 150 RPM speed-mode image. The separate milestone 3 candidate commands at most 10 RPM per wheel with a provisional 5 RPM/s ramp. The board does not report its installed speed setting. [Bench record](../docs/milestone-2/notes/2026-12-07-wheel-bench.md) · [Safety plan](../docs/safety-plan/README.md)
+iPhone app (Wi-Fi or Bluetooth LE) or hotspot browser → ESP32 → UART → wheel board. The milestone 2 raised-wheel run used a 150 RPM speed-mode image. The separate milestone 3 candidate limits forward travel to 2.5 km/h, reverse to 0.5 km/h, turns to 3.8°/s and wheel acceleration to 5 RPM/s. The board does not report its installed speed setting. [Bench record](../docs/milestone-2/notes/2026-12-07-wheel-bench.md) · [Safety plan](../docs/safety-plan/README.md)
 
 Board: ESP32-WROOM DevKit with CH340 USB-C (classic ESP32: Wi-Fi + Bluetooth). Not an ESP32-H2: it has no Wi-Fi.
 
@@ -48,7 +48,7 @@ The partition table (`min_spiffs.csv`, 1.9 MB app slots for Wi-Fi + BLE) only ch
 - **Thumbstick (left):** appears where the thumb lands. Up drives, down reverses, sideways steers; further = faster; let go = stop.
 - **Turn (yellow):** hold to pivot on the spot.
 - **STOP (red):** works for the driver and watchers. Cancels the current driving session and ends freewheel. It can send one neutral while the previous input and feedback are fresh. Release and a new press restore driving.
-- **Speed limit (right in landscape, bottom in portrait):** 10–100 % of the configured command range. Reverse is half. The speed readout converts the mean absolute wheel RPM estimates using the nominal 254 mm tyre diameter. Both wheels also spin during a pivot. **Locked:** hold the lock 1 s to unlock; it locks again 4 s after the last change. Starts at 40 % after every boot.
+- **Speed limit (right in landscape, bottom in portrait):** 10–100 % of the configured command range. With the milestone 3 firmware, 50 % allows about 1.25 km/h forward or 0.25 km/h backward. The ESP32 uses −500 for full reverse. The speed readout converts the mean absolute wheel RPM estimates using the nominal 254 mm tyre diameter. Both wheels also spin during a pivot. **Locked:** hold the lock 1 s to unlock; it locks again 4 s after the last change. Starts at 40 % after every boot.
 - **Freewheel:** only at standstill. The ESP32 stops sending, the wheel board times out to zero power (triple beep), the pit can be pushed by hand. Driving is blocked until it is switched off.
 - **Lights:** cycles Rainbow → Ball pit → Warm white → Signals only.
 - **Edge glow:** the screen edges mirror the LED strip (top = front), synced to the ESP32 clock.
@@ -69,10 +69,11 @@ WebSocket and paired BLE use the same commands. The web page and the native app 
 | `d <ticket> <seq> <speed%> <steer%>` | Physical control is held, including a centred stick. Signed axes are −100 through 100. |
 | `r <ticket> <seq> 0 0` | Physical controls released. The next eligible frame is neutral even if a new press arrives first. |
 | `stop` | Any connected controller can cancel movement. |
+| `hard-stop` | The current driver can issue one urgent zero-motion frame on a live session. Normal Stop and releasing a control use ordinary neutral. |
 | `claim` | Take the free driver slot. |
 | `max <10..100>` · `fw 0\|1` · `fx <0..3>` | Driver speed limit, freewheel setting or light effect. |
 
-The ticket is 16 lowercase hex digits. The positive 32-bit sequence increases across tickets within a session. Status includes `key` for the authorised driver, `arm` for observed release, `spd/str` for the accepted driver request in percent, `fb` for conservative feedback age in milliseconds, and `l/r` for board-estimated RPM. A short BLE notification `!` means read the complete status characteristic. The eight-byte motor protocol is unchanged.
+The ticket is 16 lowercase hex digits. The positive 32-bit sequence increases across tickets within a session. Status includes `key` for the authorised driver, `arm` for observed release, `spd/str` for the accepted driver request in percent, `fb` for conservative feedback age in milliseconds, and `l/r` for board-estimated RPM. A short BLE notification `!` means read the complete status characteristic. Movement and feedback retain the stock formats. The ball-pit firmware also recognises the eight-byte hard stop `CE AB 00 00 00 00 CE AB`. Older firmware ignores that header. The ESP32 sends no further frames once input or wheel feedback expires. [UART format and powered braking](../docs/milestone-3/wheel-limits-and-timeout.md#motor-uart-commands)
 
 ## LED strip
 

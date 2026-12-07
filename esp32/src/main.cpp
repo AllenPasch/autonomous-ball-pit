@@ -99,8 +99,8 @@ static void setDriver(int num) {
   gate.reset();
 }
 
-static void stopAll() {
-  gate.stop(millis());
+static void stopAll(bool hard = false) {
+  gate.stop(millis(), hard);
   freewheel = false;
 }
 
@@ -124,6 +124,9 @@ static void handleMessage(int client, const char *msg) {
     if (driver < 0) setDriver(client);
   } else if (client != driver || updating) {
     return;
+  } else if (strcmp(msg, "hard-stop") == 0) {
+    stopAll(true);
+    setNote("Hard stop");
   } else if (sscanf(msg, "fx %ld", &val) == 1) {
     if (val >= 0 && val < (long)Effect::Count) effect = (Effect)val;
   } else if (sscanf(msg, "max %ld", &val) == 1) {

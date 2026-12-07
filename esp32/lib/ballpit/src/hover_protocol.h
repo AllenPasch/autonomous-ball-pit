@@ -6,6 +6,7 @@
 namespace hover {
 
 constexpr uint16_t START_FRAME = 0xABCD;
+constexpr uint16_t HARD_STOP_FRAME = 0xABCE;  // Ball-pit firmware only; both motion words must be zero.
 constexpr int COMMAND_SIZE = 8;    // start, steer, speed, checksum
 constexpr int FEEDBACK_SIZE = 18;  // start, cmd1, cmd2, speedR, speedL, batVoltage, boardTemp, cmdLed, checksum
 
@@ -23,6 +24,13 @@ inline void buildCommand(int16_t steer, int16_t speed, uint8_t out[COMMAND_SIZE]
   put16(out + 2, (uint16_t)steer);
   put16(out + 4, (uint16_t)speed);
   put16(out + 6, checksum);
+}
+
+inline void buildHardStop(uint8_t out[COMMAND_SIZE]) {
+  put16(out, HARD_STOP_FRAME);
+  put16(out + 2, 0);
+  put16(out + 4, 0);
+  put16(out + 6, HARD_STOP_FRAME);
 }
 
 // Byte-wise parser. Resyncs on the start frame; drops frames with a bad checksum.

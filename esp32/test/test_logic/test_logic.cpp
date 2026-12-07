@@ -118,6 +118,50 @@ void test_control_protocol_requires_a_ticket_and_a_physical_release() {
     TEST_ASSERT_FALSE(parseControl(bad, s));
 }
 
+void test_hard_stop_wire_frame_and_deadline() {
+  const MotionLimits limits{1000, 500, 1000};
+  const Ramp ramp{20, 40};
+  WheelWriter writer;
+  uint8_t bytes[8];
+  const uint8_t expected[] = {0xce, 0xab, 0, 0, 0, 0, 0xce, 0xab};
+  DriveGate gate = driving(0);
+  gate.stop(10, true);
+  gate.stop(11);  // a pending urgent stop takes priority over an ordinary parking brake
+  TEST_ASSERT_FALSE(writer.next(20, false, gate, ramp, limits, 100, bytes));
+  TEST_ASSERT_TRUE(writer.next(21, true, gate, ramp, limits, 100, bytes));
+  TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, bytes, sizeof expected);
+  TEST_ASSERT_FALSE(writer.next(41, true, gate, ramp, limits, 100, bytes));
+  gate = driving(100);
+  gate.stop(110, true);
+  TEST_ASSERT_FALSE(writer.next(350, true, gate, ramp, limits, 100, bytes));
+}
+
+void test_fresh_released_input_keeps_a_powered_stop_live() {
+  const MotionLimits limits{1000, 500, 1000};
+  const Ramp ramp{20, 40};
+  WheelWriter writer;
+  uint8_t bytes[hover::COMMAND_SIZE];
+  DriveGate gate = driving();
+  gate.stop(5, true);
+  uint64_t ticket = 0;
+  for (uint32_t t = 20; t <= 2400; t += 20) {
+    gate.feedback(t, t);
+    if (t % STATUS_MS == 0) {
+      ticket = t + 1;
+      TEST_ASSERT_TRUE(gate.issue(ticket, t));
+      TEST_ASSERT_TRUE(sample(gate, ticket, t, ZERO, t, false));
+    }
+    bool sent = writer.next(t, true, gate, ramp, limits, 100, bytes);
+    TEST_ASSERT_EQUAL(t == 20 || ticket != 0, sent);
+    if (sent) {
+      TEST_ASSERT_EQUAL_HEX16(t == 20 ? 0xabce : 0xabcd, hover::get16(bytes));
+      TEST_ASSERT_EQUAL_HEX32(0, (uint32_t)hover::get16(bytes + 2) | hover::get16(bytes + 4));
+    }
+  }
+  gate.feedback(2650, 2650);
+  TEST_ASSERT_FALSE(writer.next(2650, true, gate, ramp, limits, 100, bytes));
+}
+
 void test_actual_uart_writer_goes_silent_on_each_sender_fault() {
   const MotionLimits limits{1000, 500, 1000};
   const Ramp ramp{20, 40};
@@ -286,6 +330,8 @@ int main() {
   RUN_TEST(test_motion_scales_with_limits_and_speed_limit);
   RUN_TEST(test_ramp_accelerates_slowly_and_brakes_faster);
   RUN_TEST(test_freewheel_only_when_still);
+  RUN_TEST(test_hard_stop_wire_frame_and_deadline);
+  RUN_TEST(test_fresh_released_input_keeps_a_powered_stop_live);
   RUN_TEST(test_command_frame_matches_hoverserial);
   RUN_TEST(test_feedback_parses_after_noise_and_rejects_bad_checksum);
   RUN_TEST(test_lights_left_turn_blinks_left_side_and_corners_only);

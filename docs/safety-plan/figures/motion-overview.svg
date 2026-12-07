@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="680" height="245" viewBox="0 0 680 245" role="img" aria-labelledby="title description">
 <title id="title">Who can stop the pit</title>
-<desc id="description">A teammate attends the pit. The ESP32, later the Pi, checks for fresh driving input and stops sending stale commands. The wheel firmware limits speed and acceleration and times out when serial commands cease. Either red button cuts traction power independently.</desc>
+<desc id="description">A teammate attends the pit. The ESP32, later the Pi, checks for fresh driving input. The wheel board limits forward speed, reverse speed and turning. It handles normal and hard braking and withdraws drive if serial commands stop. Either red button cuts traction power independently.</desc>
 <defs>
 <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#176854" stroke-width="1.7" stroke-linejoin="round"/></marker>
 <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#a83c36" stroke-width="1.7" stroke-linejoin="round"/></marker>
@@ -16,8 +16,9 @@
 <text x="337" y="88" font-size="21" fill="#193934" font-weight="700" text-anchor="middle">Drive checks</text>
 <text x="337" y="111" font-size="16" fill="#47625d" font-weight="400" text-anchor="middle">Live link, brakes clear</text>
 <rect x="476" y="57" width="182" height="74" rx="10" fill="#dfede5" stroke="#176854" stroke-width="2"/>
-<text x="567" y="88" font-size="21" fill="#193934" font-weight="700" text-anchor="middle">Wheel firmware</text>
-<text x="567" y="111" font-size="16" fill="#47625d" font-weight="400" text-anchor="middle">Speed, ramp, timeout</text>
+<text x="567" y="81" font-size="21" fill="#193934" font-weight="700" text-anchor="middle">Wheel firmware</text>
+<text x="567" y="102" font-size="16" fill="#47625d" font-weight="400" text-anchor="middle">Speed, turn, timeout</text>
+<text x="567" y="122" font-size="16" fill="#47625d" font-weight="400" text-anchor="middle">Normal / hard braking</text>
 <path d="M202 94H241" stroke="#176854" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
 <path d="M427 94H466" stroke="#176854" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
 <rect x="22" y="154" width="636" height="72" rx="10" fill="#f7ded6" stroke="none" />

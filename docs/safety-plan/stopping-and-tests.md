@@ -7,12 +7,27 @@ All team-run checks on this page are optional. The software can be built and del
 | What happens | Vehicle response | What permits motion again |
 |---|---|---|
 | Anyone presses the front or rear physical stop | Cut power from the battery to the drive. The chassis can coast. | Reset each pressed button locally. Reset alone cannot start motion. Recheck all permissions. |
+| Driver releases the control, applies a parking brake or the pit arrives at a stop | Request normal powered braking to zero. | All applicable brakes clear and the ordinary driving permissions are healthy. |
+| A detected obstacle enters the Nav2 stop zone (planned milestone 5) | The Pi requests hard powered braking. The zone includes the projecting step and the corners swept during a pivot. | Remain stopped while the hazard persists. Manual driving requires a fresh press after clearance. |
 | Operator input freezes or the control link drops | The ESP32, later the Pi, cancels the movement and stops sending UART commands. The motor board withdraws drive on its stock serial timeout. | Restore the live link. For manual driving, release the control and make a fresh press. |
 | Last supervisor drops out during phone or autonomous driving | Stop on the short onboard supervisor timeout. The driver also has a separate timeout. | A healthy supervisor round trip and all other permissions. An old manual press cannot restart. |
 | Assisted movement is blocked, or required sensor data goes stale | Refuse or cancel movement. Check ahead for Forward and the **whole swept body** for each turn. Losing a required input inhibits assisted driving. | For manual driving, the driver releases and presses again once clear. For a blocked autonomous route, retain the queue and replan when a safe path returns. |
 | Someone uses the front entrance | With the entrance sensor fitted, stop and hold while anyone occupies it. A sensor fault inhibits movement. | Proposed timing is **10 continuous clear seconds at rest**. Re-entry restarts the count. The other brakes still apply. |
 
-The team relies on the serial sender to stop stale commands. Every valid frame, even a repeated **Forward** or a zero, resets the motor board’s timer. A faulty sender repeating **Forward** could keep the wheels driven. On input or feedback expiry the milestone 3 ESP32 goes silent immediately. An explicit Stop can send one neutral while both deadlines are still live. The physical distance to rest remains unverified. It includes coasting after drive is withdrawn. [Firmware receive handler](https://github.com/EFeru/hoverboard-firmware-hack-FOC/blob/4f141cbc97b297e194fd58e56444bd0322f902ac/Src/util.c#L1294) · [Stock timeout action](https://github.com/EFeru/hoverboard-firmware-hack-FOC/blob/4f141cbc97b297e194fd58e56444bd0322f902ac/Src/util.c#L1032)
+The team relies on the serial sender to stop stale commands. Every valid frame, even a repeated **Forward** or a zero, resets the motor board’s timer. A faulty sender repeating **Forward** could keep the wheels driven. On input or feedback expiry the milestone 3 ESP32 goes silent immediately. With a healthy link, fresh released controls keep sending zero and a powered stop can finish. If the link expires during either brake profile, the board withdraws drive and the chassis may coast. [Firmware receive handler](https://github.com/AllenPasch/hoverboard-firmware-hack-ball-pit/blob/speed-ramp-limits/Src/util.c) · [Stock timeout action](https://github.com/EFeru/hoverboard-firmware-hack-FOC/blob/4f141cbc97b297e194fd58e56444bd0322f902ac/Src/util.c#L1032)
+
+## Powered braking
+
+| From steady forward travel at 2.5 km/h | Peak braking | Jerk limit | Modeled time | Modeled travel |
+|---|---:|---:|---:|---:|
+| Normal release or arrival | 0.40 m/s² | 0.50 m/s³ | 2.54 s | 0.88 m |
+| Hard stop for an imminent obstacle | 0.60 m/s² | 0.75 m/s³ | 1.96 s | 0.68 m |
+
+Jerk limits how suddenly braking builds. Both profiles take 0.8 seconds to reach peak braking from a steady forward speed when there is enough speed to reach that peak. The difference in modeled travel is about 20 cm. Actual rider balance, wheel grip and loaded stopping distances are unmeasured.
+
+At 2.5 km/h each 100 ms before braking adds about **7 cm**. With the proposed eight-sonar schedule, 520 ms between looks from one sensor can add **36 cm** before a new obstacle is seen. The hard-stop distance can therefore exceed a metre from the first opportunity to detect someone. In short sightlines the assisted controller should already be at a crawl. An ordinary velocity request of zero selects normal braking. An urgent collision stop has its own UART frame. The Pi integration belongs to milestone 5. [Motor UART commands](../milestone-3/wheel-limits-and-timeout.md#motor-uart-commands)
+
+Reverse has a separate **0.5 km/h** ceiling. The public-driving plan still requires rear protection and clearance before enabling rearward travel. Turning is capped at **3.8°/s** assuming at least 1.00 m between the powered tyre centres. With the proposed front step, the far corner travels about 0.48 km/h at that turn limit. [Geometry and effective wheel targets](../codex-initial-plan/platform-and-wheels.md#maximum-velocity)
 
 ## Where the sensors need to see
 

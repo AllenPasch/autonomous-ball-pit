@@ -46,7 +46,7 @@ class DriveGate {
   void reset() {
     for (auto &t : tickets_) t.id = 0;
     seq_ = 0;
-    armed_ = neutralDue_ = stopDue_ = false;
+    armed_ = neutralDue_ = stopDue_ = hardDue_ = false;
     drive_ = {0, 0};
   }
 
@@ -88,18 +88,21 @@ class DriveGate {
     return false;
   }
 
-  void stop(uint32_t now) {
+  void stop(uint32_t now, bool hard = false) {
     poll(now);
     bool sendNeutral = armed_ || stopDue_;
+    bool sendHard = sendNeutral && (hard || hardDue_);
     reset();
     stopDue_ = sendNeutral;  // one explicit STOP frame, only within the original deadline
+    hardDue_ = sendHard;
   }
 
-  bool takeCommand(uint32_t now, Drive &d) {
+  bool takeCommand(uint32_t now, Drive &d, bool *hard = nullptr) {
     poll(now);
     d = {0, 0};
+    if (hard) *hard = hardDue_;
     if (stopDue_ || neutralDue_) {
-      stopDue_ = neutralDue_ = false;
+      stopDue_ = neutralDue_ = hardDue_ = false;
       return true;
     }
     if (!armed_) return false;  // silence lets the stock motor timeout expire
@@ -116,6 +119,6 @@ class DriveGate {
   Ticket tickets_[ticketCount]{};
   unsigned next_ = 0;
   uint32_t seq_ = 0, sampleAt_ = 0, feedbackAt_ = 0;
-  bool feedbackLive_ = false, armed_ = false, neutralDue_ = false, stopDue_ = false;
+  bool feedbackLive_ = false, armed_ = false, neutralDue_ = false, stopDue_ = false, hardDue_ = false;
   Drive drive_{0, 0};
 };

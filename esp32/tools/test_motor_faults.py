@@ -56,10 +56,10 @@ def run(image):
     cpu.mem_write(symbols['hdma_usart2_rx'], struct.pack('<I', dma_regs))
     ring_pos = 0
 
-    def receive(steer, speed, tick, corrupt=False):
+    def receive(steer, speed, tick, corrupt=False, header=0xabcd):
         nonlocal ring_pos
-        checksum = (0xabcd ^ steer ^ speed ^ int(corrupt)) & 0xffff
-        frame = struct.pack('<HhhH', 0xabcd, steer, speed, checksum)
+        checksum = (header ^ steer ^ speed ^ int(corrupt)) & 0xffff
+        frame = struct.pack('<HhhH', header, steer, speed, checksum)
         cpu.mem_write(symbols['rx_buffer_L'] + ring_pos, frame)
         ring_pos = (ring_pos + len(frame)) % 64
         cpu.mem_write(dma_regs + 4, struct.pack('<I', 64 - ring_pos))  # DMA_CNDTR
@@ -82,6 +82,21 @@ def run(image):
     if trace_build:
         assert read('accepted_count', 4) == 129
         assert bytes(cpu.mem_read(symbols['accepted_frames'], 8)) == struct.pack('<Ihh', last_tick, steer, speed)
+    # Hard stop through the same DMA ring; a bad frame cannot start a stop or refresh the watchdog.
+    accepted = receive(0, 0, last_tick + 1000, header=0xabce)
+    assert accepted == bytes.fromhex('ce ab 00 00 00 00 ce ab')
+    assert bytes(cpu.mem_read(symbols['commandL'], 8)) == accepted
+    for step in range(1, 162):
+        if step == 50:
+            receive(0, 1, last_tick + 1250, header=0xabce)
+        if step == 120:
+            receive(0, 0, last_tick + 1600, corrupt=True, header=0xabce)
+        call('handleTimeout')
+        assert read('ctrlModReq', 1) == (2 if step <= 160 else 0)
+    assert bytes(cpu.mem_read(symbols['commandL'], 8)) == accepted
+    if trace_build:
+        assert read('accepted_count', 4) == 130
+        assert struct.unpack('<IhhH', cpu.mem_read(symbols['accepted_frames'] + 12, 10)) == (last_tick+1000, 0, 0, 0xabce)
     print('Command wire open: OPEN_MODE on service call 161. Board time and physical drive are unmeasured.')
 
     # Leave the actual GPIO high. Stop at the second pin read, the first iteration of the blocking wait.

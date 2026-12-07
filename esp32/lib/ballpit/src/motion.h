@@ -1,6 +1,5 @@
 // Turns a driver request into the hoverboard's steer/speed inputs (range -1000..1000).
-// The wheel board mixes them: right = speed - steer/2, left = speed + steer/2
-// (STEER_COEFFICIENT 0.5 in the FOC firmware), so steer alone pivots on the spot.
+// Steer alone requests a pivot. The ball-pit motor board sets its physical yaw limit.
 #pragma once
 #include <stdint.h>
 #include "drive_gate.h"
@@ -15,7 +14,7 @@ struct Motion {
 struct MotionLimits {
   int16_t forward;  // speed input at 100 % forward
   int16_t back;     // speed input at 100 % reverse (positive number)
-  int16_t steer;    // steer input at 100 % steer; each wheel turns at half this
+  int16_t steer;    // steer input at 100 % steer
 };
 
 // maxPct: driver's speed limit (0..100), scales everything.
@@ -63,9 +62,11 @@ struct WheelWriter {
     if (!gate.armed()) out = {0, 0};
     if (!txIdle || now - lastMs < HOVER_SEND_MS) return false;
     Drive d;
-    if (!gate.takeCommand(now, d)) return false;
+    bool hard;
+    if (!gate.takeCommand(now, d, &hard)) return false;
     out = d.isZero() ? Motion{0, 0} : ramp.step(out, toMotion(d, limits, maxPct));
-    hover::buildCommand(out.steer, out.speed, frame);
+    if (hard) hover::buildHardStop(frame);
+    else hover::buildCommand(out.steer, out.speed, frame);
     lastMs = now;
     return true;
   }
