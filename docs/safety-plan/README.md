@@ -16,8 +16,8 @@ The base is a carpeted **1 × 2 m Mott Praktikus Light Nr. 11003**. The deck wit
 
 | Milestone | Commitment | What the team gets |
 |---|---|---|
-| **2 · Wheel proof** | **Required** | **Kitty** builds the laptop, Wi-Fi hotspot and ESP32 wheel-control prototype. A raised-wheel demonstration is optional. The implementation is Kitty’s choice. |
-| **3 · Firmware limits** | **Required** | The ESP32 stops sending serial commands when laptop input expires. The motor board enforces very low wheel speed and acceleration and uses its stock serial timeout to withdraw drive. [Optional raised-wheel checks](../milestone-3/wheel-limits-and-timeout.md#what-to-record-on-the-raised-wheel-rig) |
+| **2 · Wheel proof** | **Required** | **Kitty’s** prototype drove the raised wheels from an iPhone over the ESP32 hotspot. The app also supports paired Bluetooth. [Recorded bench setup](../milestone-2/notes/2026-12-07-wheel-bench.md) |
+| **3 · Firmware limits** | **Required** | The ESP32 stops sending serial commands when either iPhone input or wheel feedback expires. The motor board enforces very low wheel speed and acceleration and uses its stock serial timeout to withdraw drive. [Optional raised-wheel checks](../milestone-3/wheel-limits-and-timeout.md#what-to-record-on-the-raised-wheel-rig) |
 | **4 · Rolling platform** | **Required** | Mount the two fixed drive wheels and two front swivel casters for supervised manual driving. Optional closed-floor trials cover the empty and ballasted platform and both physical stops. |
 | **5 · Driver assistance (ADAS)** | Optional | Advanced driver assistance lets the Pi veto an ESP32 request. Nav2 checks obstacles using **one type of sensor, either sonar or lidar**. Only the Pi connects to the wheel board over UART, its serial link. |
 | **6 · Ball pit body** | **Required** | **M4, the construction lead,** designs the enclosure, padded front step and wheel guards on the platform. Reserve mounting space, clear sightlines and protected cable routes before fixing the net or panels. [Placement sketch](stopping-and-tests.md#where-the-sensors-need-to-see) |
@@ -29,9 +29,9 @@ The base is a carpeted **1 × 2 m Mott Praktikus Light Nr. 11003**. The deck wit
 
 ## Who can command the wheels
 
-![Two system diagrams. Initially the laptop reaches the ESP32 over hotspot Wi-Fi, and the ESP32 drives the board directly. With milestone 5 fitted, the ESP32 sends requests only to the Raspberry Pi. The Pi checks the selected sensors and is the sole UART sender to the motor board.](figures/command-paths.svg)
+![Two system diagrams. Initially the iPhone reaches the ESP32 over hotspot Wi-Fi or paired Bluetooth, and the ESP32 drives the board directly. With milestone 5 fitted, the ESP32 sends requests only to the Raspberry Pi. The Pi checks the selected sensors and is the sole UART sender to the motor board.](figures/command-paths.svg)
 
-The early laptop operator is present and watches the whole platform, including the rear corners during a turn. In the assisted build, losing the Pi, a required sensor or its obstacle check stops driving. Restoring a connection or clearing an obstacle requires a fresh manual press. The team can still steer around a blocked route if the planner is down and the independent obstacle checks work.
+The early iPhone operator is present and watches the whole platform, including the rear corners during a turn. In the assisted build, losing the Pi, a required sensor or its obstacle check stops driving. Restoring a connection or clearing an obstacle requires a fresh manual press. The team can still steer around a blocked route if the planner is down and the independent obstacle checks work.
 
 The Bluetooth handheld needs a Pi in the command path even if the team skips milestone 5. Autonomous trips also need a usable map position. A sonar-only milestone 5 can demonstrate a manual veto before the pit can locate itself in the hall.
 
