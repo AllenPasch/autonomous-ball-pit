@@ -9,7 +9,7 @@
 <g font-family="Inter, Arial, Helvetica, sans-serif">
 <rect x="0" y="0" width="680" height="406" rx="0" fill="#fbfaf4" stroke="none" />
 <text x="22" y="34" font-size="24" fill="#193934" font-weight="730" text-anchor="start">Required build</text>
-<text x="22" y="59" font-size="17" fill="#47625d" font-weight="400" text-anchor="start">Milestone 2 proves the path. Milestone 3 adds firmware limits.</text>
+<text x="22" y="59" font-size="17" fill="#47625d" font-weight="400" text-anchor="start">Milestone 2 connects the laptop and wheels. Milestone 3 adds firmware limits.</text>
 <rect x="22" y="82" width="150" height="71" rx="10" fill="#fff" stroke="#93aaa0" stroke-width="2"/>
 <text x="97" y="113" font-size="21" fill="#193934" font-weight="700" text-anchor="middle">Laptop</text>
 <text x="97" y="136" font-size="16" fill="#47625d" font-weight="400" text-anchor="middle">Team operator</text>

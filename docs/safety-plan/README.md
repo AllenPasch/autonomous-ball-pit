@@ -6,20 +6,22 @@ One teammate stays beside the pit whenever it is in use. The required build is a
 
 <img src="figures/vehicle-concept.jpg" width="520" alt="Concept drawing seen from the front and side. One padded step leads through the open short end. Netting covers the sides, back and roof. The rear drive wheel has a guard, and a red stop button is beside the entrance.">
 
-The base is a carpeted **1 × 2 m Mott Praktikus Light Nr. 11003**. The deck with its panel weighs **34 kg**. The two rear drives are **10-inch Cool&Fun pneumatic hub wheels** (Ø254 mm, 35 psi). The team ordered the **Pi 5 (4 GB), one C1 lidar and eight sonars**. The second red stop goes at the rear. Wheel loads, sensor coverage and loaded stopping distance still need testing. [Hardware and axle placement](../codex-initial-plan/platform-and-wheels.md)
+The base is a carpeted **1 × 2 m Mott Praktikus Light Nr. 11003**. The deck with its panel weighs **34 kg**. The two rear drives are **10-inch Cool&Fun pneumatic hub wheels** (Ø254 mm, 35 psi). The team ordered the **Pi 5 (4 GB), one C1 lidar and eight sonars**. The second red stop goes at the rear. Wheel loads, sensor coverage and loaded stopping distance remain unverified. [Hardware and axle placement](../codex-initial-plan/platform-and-wheels.md)
 
-[Build milestones](#build-milestones) · [Control system](#who-can-command-the-wheels) · [Phone mockup](#what-the-driver-sees) · [Sensor placement and vehicle tests](stopping-and-tests.md)
+[Build milestones](#build-milestones) · [Control system](#who-can-command-the-wheels) · [Phone mockup](#what-the-driver-sees) · [Sensor placement and optional vehicle checks](stopping-and-tests.md)
 
 ## Build milestones
 
+**Required** describes what gets built. Every team-run test or demonstration is optional, including in required milestones. Software development and delivery proceed even if the team runs none.
+
 | Milestone | Commitment | What the team gets |
 |---|---|---|
-| **2 · Wheel proof** | **Required** | **Kitty** uses a laptop, Wi-Fi hotspot and ESP32 to show that the salvaged hoverboard firmware drives the wheels. Wheels raised. The prototype implementation is Kitty’s choice. |
-| **3 · Firmware limits** | **Required** | The ESP32 stops sending serial commands when laptop input expires. The motor board enforces very low wheel speed and acceleration and uses its stock serial timeout to withdraw drive. [Raised-wheel test](../codex-initial-plan/milestone-3/wheel-limits-and-timeout.md#what-to-record-on-the-raised-wheel-rig) |
-| **4 · Rolling platform** | **Required** | Mount the two fixed drive wheels and two front swivel casters. Drive the real platform under supervision, first empty on a closed floor, then with secured ballast. Test the front and rear physical stops. |
+| **2 · Wheel proof** | **Required** | **Kitty** builds the laptop, Wi-Fi hotspot and ESP32 wheel-control prototype. A raised-wheel demonstration is optional. The implementation is Kitty’s choice. |
+| **3 · Firmware limits** | **Required** | The ESP32 stops sending serial commands when laptop input expires. The motor board enforces very low wheel speed and acceleration and uses its stock serial timeout to withdraw drive. [Optional raised-wheel checks](../codex-initial-plan/milestone-3/wheel-limits-and-timeout.md#what-to-record-on-the-raised-wheel-rig) |
+| **4 · Rolling platform** | **Required** | Mount the two fixed drive wheels and two front swivel casters for supervised manual driving. Optional closed-floor trials cover the empty and ballasted platform and both physical stops. |
 | **5 · Driver assistance (ADAS)** | Optional | Advanced driver assistance lets the Pi veto an ESP32 request. Nav2 checks obstacles using **one type of sensor, either sonar or lidar**. Only the Pi connects to the wheel board over UART, its serial link. |
 | **6 · Ball pit body** | **Required** | **M4, the construction lead,** designs the enclosure, padded front step and wheel guards on the platform. Reserve mounting space, clear sightlines and protected cable routes before fixing the net or panels. [Placement sketch](stopping-and-tests.md#where-the-sensors-need-to-see) |
-| **7 · Sensor installation** | Optional | Mount and wire all remaining sensors, including the front entrance sensor and the lidar and sonar units selected for driver assistance. Test the automatic boarding hold and check blind spots during both turns with all sensors running. |
+| **7 · Sensor installation** | Optional | Mount and wire all remaining sensors, including the front entrance sensor and the lidar and sonar units selected for driver assistance. Optional checks cover the boarding hold and blind spots during turns with all sensors running. |
 | **8 · Website and app** | Optional | Add guest and supervisor controls using the same driving rules. The mobile website covers guest use. The app can share its UI and add supported local functions. |
 | **9 · Intention lights** | Optional | Keep the 40C3 state colour visible. Blink the turning side amber and the rear pale white for any permitted reverse travel. [Signal layout](stopping-and-tests.md#exterior-light-signals) |
 | **10 · Wireless remote** | Optional | A dedicated handheld connects over **Bluetooth to the Raspberry Pi**. It requests manual movement with supervisor-level driving authority and the same onboard stop checks. |
@@ -45,7 +47,7 @@ Guest steering needs a phone location within **20 m** and at most **60 seconds**
 
 - Can the teammate walking alongside reach a physical stop from either end?
 - Where would a shoe disappear behind the finished guards during a turn?
-- Which failure should we demonstrate first on the ballasted platform?
+- Which failure would you most want to understand on the ballasted platform?
 
 [What stops the pit and how to test it](stopping-and-tests.md) · [Detailed project concept](../codex-initial-plan/concepts_brief.md)
 

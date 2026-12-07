@@ -2,6 +2,8 @@
 
 [Back to the illustrated overview and milestones](README.md)
 
+All team-run checks on this page are optional. The software can be built and delivered without bench, floor or venue tests. An unmeasured result stays unverified.
+
 | What happens | Vehicle response | What permits motion again |
 |---|---|---|
 | Anyone presses the front or rear physical stop | Cut power from the battery to the drive. The chassis can coast. | Reset each pressed button locally. Reset alone cannot start motion. Recheck all permissions. |
@@ -10,19 +12,19 @@
 | Assisted movement is blocked, or required sensor data goes stale | Refuse or cancel movement. Check ahead for Forward and the **whole swept body** for each turn. Losing a required input inhibits assisted driving. | For manual driving, the driver releases and presses again once clear. For a blocked autonomous route, retain the queue and replan when a safe path returns. |
 | Someone uses the front entrance | With the entrance sensor fitted, stop and hold while anyone occupies it. A sensor fault inhibits movement. | Proposed timing is **10 continuous clear seconds at rest**. Re-entry restarts the count. The other brakes still apply. |
 
-The team relies on the serial sender to stop stale commands. Every valid frame, even a repeated **Forward** or a zero, resets the motor board’s timer. A faulty sender repeating **Forward** could keep the wheels driven. After at most one final neutral command, the sender must stay silent on the command channel until driving is rearmed. Operating limits still depend on **measured travel to rest**. [Firmware receive handler](https://github.com/EFeru/hoverboard-firmware-hack-FOC/blob/4f141cbc97b297e194fd58e56444bd0322f902ac/Src/util.c#L1294) · [Stock timeout action](https://github.com/EFeru/hoverboard-firmware-hack-FOC/blob/4f141cbc97b297e194fd58e56444bd0322f902ac/Src/util.c#L1032)
+The team relies on the serial sender to stop stale commands. Every valid frame, even a repeated **Forward** or a zero, resets the motor board’s timer. A faulty sender repeating **Forward** could keep the wheels driven. After at most one final neutral command, the sender must stay silent on the command channel until driving is rearmed. The physical distance to rest remains unverified. It includes coasting after drive is withdrawn. [Firmware receive handler](https://github.com/EFeru/hoverboard-firmware-hack-FOC/blob/4f141cbc97b297e194fd58e56444bd0322f902ac/Src/util.c#L1294) · [Stock timeout action](https://github.com/EFeru/hoverboard-firmware-hack-FOC/blob/4f141cbc97b297e194fd58e56444bd0322f902ac/Src/util.c#L1032)
 
 ## Where the sensors need to see
 
 ![Top-down sketch with the front step at the top. An entrance zone covers the full width of the step. The trial lidar shelf is beside the opening. During a left pivot the front moves left and the rear moves right. Red buttons are accessible at both ends.](figures/sensing-zones.svg)
 
-| Reserve space in milestone 6 | Check the installed sensors in milestone 7 |
+| Reserve space in milestone 6 | Optional checks with the sensors installed in milestone 7 |
 |---|---|
 | Keep both approaches to the front step visible across its full width. Reserve mounts at both edges and protected cable routes. | A shoe entering, leaving or staying still triggers the hold. A loose ball alone should pass. A ball beside a foot must still trigger the hold. |
 | Reserve a rigid, adjustable lidar shelf beside the opening, outside the net and inside the bumper. Keep padding and people clear of its scan plane where possible. | If lidar is fitted, move a soft leg target around the pit. Check below the scan plane, behind the net posts and at the far rear corner. |
 | Leave mounting space low on the projecting corners and flanks, with clear views past the guards. Keep both red buttons reachable and the entrance clear. | If sonar is fitted, trial the front pair and step-edge pair. Check missed echoes and cross-talk. Repeat both pivot directions with all sensors running. |
 
-Milestone 6 reserves mounting space and cable routes even if milestone 5 is skipped. In **milestone 7**, mount the remaining sensors, including the front entrance sensor, and route their power and signal wiring clear of the step and moving wheels. Confirm readings from each installed position, then test the automatic entrance hold. Until the hold is verified, keep drive disabled for loading and unloading in trials.
+Milestone 6 reserves mounting space and cable routes even if milestone 5 is skipped. In **milestone 7**, mount the remaining sensors, including the front entrance sensor, and route their power and signal wiring clear of the step and moving wheels. An optional trial can check the readings and entrance hold from each installed position. During any setup trial with someone on the step, keep drive disabled.
 
 Nav2’s Collision Monitor can use either sonar ranges or laser scans to veto commands independently of a route planner. It is a software check. Actual coverage depends on the mounted sensors. [Nav2 Collision Monitor](https://api.nav2.org/nav2-jazzy/html/md_nav2_collision_monitor_README.html)
 
@@ -49,16 +51,18 @@ Use separate indicator segments for the accepted chassis movement. Left and righ
 | Movement | What someone beside the pit sees |
 |---|---|
 | Left or right turn, including a pivot | Both corners on the turning side flash amber `#FAB93E` together. The opposite side keeps its steady status colour. |
-| Backward travel, if enabled after the rear is protected and tested | Rear-facing reverse segments blink pale white using the palette neutral `#DFEED5`. A pivot has zero backward chassis travel, even when one wheel runs backward. |
+| Backward travel, if enabled with the rear protected | Rear-facing reverse segments blink pale white using the palette neutral `#DFEED5`. A pivot has zero backward chassis travel, even when one wheel runs backward. |
 | Straight forward, idle, refused movement or stop | Direction segments stop blinking. The steady status remains visible, including red for a safety stop and yellow for a boarding-only hold. |
 
 Use the accepted manual or autonomous motion after the onboard checks. A queued waypoint or a denied reverse request cannot light a direction signal. Keep status lighting powered when a physical stop disconnects traction.
 
 ## How we decide what is ready
 
+Software checks can verify command logic. The optional checks below address behaviour of the physical pit. Leaving them unrun leaves wheel speed, stopping distance and sensor coverage unverified on this vehicle.
+
 ![Stopping allowance includes sensor sampling, command delay and actual motion to rest, plus space for a person approaching and variation between tests.](figures/stopping-distance.svg)
 
-| When | Demonstrate it on the vehicle |
+| Build stage | Optional check |
 |---|---|
 | **Wheel bench · 2–3** | Check direction, speed cap and ramp on the identified donor board and battery. Freeze the laptop with the ESP32 running and the cable connected. Verify UART commands cease and time left and right drive withdrawal separately. Repeat after a power cycle with saved settings. Unplug UART in a separate run. Repeat the freeze test with the Pi when fitted. [Timing procedure](../codex-initial-plan/milestone-3/wheel-limits-and-timeout.md#what-to-record-on-the-raised-wheel-rig) |
 | **Bare platform · 4** | Trial the 200 mm rear axle setback. Weigh all four contacts and check the mounts, traction and tipping as ballast moves to the step, rear edge and corners. Start empty. Progress to secured ballast representing two seated adults (140 kg) and three standing adults (210 kg). Measure Forward and both pivots on the intended surfaces. Press each physical button independently and measure the coast. Check that the parked chassis stays put as weight transfers during boarding. |
@@ -67,4 +71,4 @@ Use the accepted manual or autonomous motion after the onboard checks. A queued 
 | **Lights · 9** | Observe both pivots from front and rear. Only the turning side flashes. With traction disabled, exercise a permitted reverse indication and a rejected reverse request. Apply Stop mid-turn and verify the direction blink clears while red stays visible with traction power cut. |
 | **Proposed venue routes** | Walk the same-level route with the finished footprint. Check turns, boarding space, escape-route clearance, crowd sightlines and link coverage in the event layout. The plan assumes organiser permission. |
 
-**Before carrying riders**, measure the farthest any loaded edge travels from the earliest detectable hazard to rest. Add space for an approaching person and run-to-run variation. That total must fit in the space the team can reliably see or sense and keep clear. Include the rear corner during a pivot. A slow platform can still pin a foot against a wall. Repeat after changing the load, mounts, speed or sensing. The plate’s **750 kg/m²** distributed live-load rating applies to the original stage supports. Check wheel mounts and concentrated loads on the converted chassis. [Platform label and load cases](../codex-initial-plan/platform-and-wheels.md)
+**What the stopping distance means.** The clearance needed with riders includes travel of the farthest-moving loaded edge from detectable hazard to rest, plus space for an approaching person and variation between stops. During a pivot that edge can be a corner. A slow platform can still pin a foot against a wall. Load, wheel mounts, speed and sensing can change that distance. The plate’s **750 kg/m²** distributed live-load rating applies to the original stage supports. Capacity at individual wheel mounts on the converted chassis remains unverified. [Platform label and load cases](../codex-initial-plan/platform-and-wheels.md)
