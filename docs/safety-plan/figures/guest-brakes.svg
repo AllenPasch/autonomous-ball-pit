@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="302" viewBox="0 0 680 302" role="img" aria-labelledby="title description">
+<title id="title">Two guest brake screens</title>
+<desc id="description">On a personal Stop the map is replaced by a green round Release Brake button. On arrival the invited guest sees a boarding countdown, Release Brake and, below one minute, a plus one minute button.</desc>
+<defs>
+<marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#176854" stroke-width="1.7" stroke-linejoin="round"/></marker>
+<marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#a83c36" stroke-width="1.7" stroke-linejoin="round"/></marker>
+<marker id="arrow-grey" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#47625d" stroke-width="1.7" stroke-linejoin="round"/></marker>
+</defs>
+<g font-family="Inter, Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="680" height="302" rx="0" fill="#fbfaf4" stroke="none" />
+<text x="20" y="30" font-size="23" fill="#193934" font-weight="720" text-anchor="start">Guest pressed Stop</text>
+<text x="351" y="30" font-size="23" fill="#193934" font-weight="720" text-anchor="start">Guest invited to board</text>
+<rect x="15" y="45" width="316" height="244" rx="14" fill="#14291e" stroke="none" />
+<rect x="349" y="45" width="316" height="244" rx="14" fill="#14291e" stroke="none" />
+<text x="174" y="77" font-size="22" fill="#e4efdf" font-weight="680" text-anchor="middle">Your brake is on</text>
+<text x="174" y="104" font-size="16" fill="#b3c9b6" font-weight="400" text-anchor="middle">Tap Release Brake when it’s OK</text>
+<text x="174" y="124" font-size="16" fill="#b3c9b6" font-weight="400" text-anchor="middle">for the pit to drive again.</text>
+<circle cx="174" cy="202" r="52" fill="#75b54b" stroke="none" stroke-width="1"/>
+<text x="174" y="200" font-size="19" fill="#0c2013" font-weight="710" text-anchor="middle">Release</text>
+<text x="174" y="222" font-size="19" fill="#0c2013" font-weight="710" text-anchor="middle">Brake</text>
+<text x="505" y="77" font-size="22" fill="#e4efdf" font-weight="680" text-anchor="middle">Board at the front step</text>
+<text x="505" y="112" font-size="30" fill="#fab93e" font-weight="720" text-anchor="middle">0:45</text>
+<circle cx="505" cy="184" r="52" fill="#75b54b" stroke="none" stroke-width="1"/>
+<text x="505" y="182" font-size="19" fill="#0c2013" font-weight="710" text-anchor="middle">Release</text>
+<text x="505" y="204" font-size="19" fill="#0c2013" font-weight="710" text-anchor="middle">Brake</text>
+<rect x="537" y="243" width="111" height="33" rx="6" fill="#203b2c" stroke="#52695c" />
+<text x="592" y="266" font-size="16" fill="#e4efdf" font-weight="700" text-anchor="middle">+1 minute</text>
+</g>
+</svg>
