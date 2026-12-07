@@ -16,13 +16,15 @@ The motor board sees its serial sender. A sender that keeps repeating the last v
 
 ![Top-down sketch with the front step at the top. An entrance zone covers the full width of the step. The trial lidar shelf is beside the opening. During a left pivot the front moves left and the rear moves right. Red buttons are accessible at both ends.](figures/sensing-zones.svg)
 
-| Give the construction lead these requirements at milestone 6 | Check on the finished body |
+| Reserve space in milestone 6 | Check the installed sensors in milestone 7 |
 |---|---|
 | Keep both approaches to the front step visible across its full width. Reserve mounts at both edges and protected cable routes. | A shoe entering, leaving or staying still triggers the hold. A loose ball alone should pass. A ball beside a foot must still trigger the hold. |
 | Reserve a rigid, adjustable lidar shelf beside the opening, outside the net and inside the bumper. Keep padding and people clear of its scan plane where possible. | If lidar is fitted, move a soft leg target around the pit. Check below the scan plane, behind the net posts and at the far rear corner. |
-| Leave mounting space low on the projecting corners and flanks, with clear views past the guards. Keep both red buttons reachable and the entrance clear. | If sonar is fitted, trial the front pair and step-edge pair. Check missed echoes and cross-talk. At milestone 7, add the other selected sensors and repeat both pivot directions. |
+| Leave mounting space low on the projecting corners and flanks, with clear views past the guards. Keep both red buttons reachable and the entrance clear. | If sonar is fitted, trial the front pair and step-edge pair. Check missed echoes and cross-talk. Repeat both pivot directions with all sensors running. |
 
-Milestone 6 reserves the space even if milestone 5 is skipped. **The team still needs to assign installation and validation of the automatic entrance hold.** Until that hold works, keep drive disabled for loading and unloading in trials. Nav2’s Collision Monitor can use either sonar ranges or laser scans to veto commands independently of a route planner. It is a software check. Actual coverage depends on the mounted sensors. [Nav2 Collision Monitor](https://api.nav2.org/nav2-jazzy/html/md_nav2_collision_monitor_README.html)
+Milestone 6 reserves mounting space and cable routes even if milestone 5 is skipped. In **milestone 7**, mount the remaining sensors, including the front entrance sensor, and route their power and signal wiring clear of the step and moving wheels. Confirm readings from each installed position, then test the automatic entrance hold. Until the hold is verified, keep drive disabled for loading and unloading in trials.
+
+Nav2’s Collision Monitor can use either sonar ranges or laser scans to veto commands independently of a route planner. It is a software check. Actual coverage depends on the mounted sensors. [Nav2 Collision Monitor](https://api.nav2.org/nav2-jazzy/html/md_nav2_collision_monitor_README.html)
 
 ## Personal brakes and boarding
 
@@ -48,7 +50,7 @@ The **optional intention lights** show the first condition that applies.
 |---|---|
 | **Wheel bench · 2–3** | Identify the donor board, battery and saved settings. With wheels raised, prove direction, speed cap, ramp and stop on lost input after a power cycle. Unplug the serial link and separately freeze upstream input while the link stays live. |
 | **Bare platform · 4** | Check attachments, caster loads and tipping with weight at the front step position and corners. Start empty. Progress to secured ballast representing two seated adults (140 kg) and three standing adults (210 kg). Measure Forward and both pivots on the intended surfaces. Press each physical button independently and measure the coast. Check that the parked chassis stays put as weight transfers during boarding. |
-| **Body (6) and optional sensing (5, 7)** | Reweigh the finished vehicle and repeat stops and stability tests. Check sensor coverage with the step, guards and net installed. Re-enter the clear entrance at nine seconds. Compare a covered cord with a restrained obstruction. Stop pushing on sustained lack of chassis progress, even if a wheel spins. |
+| **Body (6) and optional sensing (5, 7)** | Reweigh the finished vehicle and repeat stops and stability tests. At milestone 7, test coverage with the step, guards and net installed. Disconnect the entrance sensor and verify drive is inhibited. Re-enter the clear entrance at nine seconds. Compare a covered cord with a restrained obstruction. Stop pushing on sustained lack of chassis progress, even if a wheel spins. |
 | **Interfaces and trips · 8–11 as fitted** | Try Stop during a held turn, hide the active phone, lose the last supervisor and disconnect the handheld. Verify the driver and supervisor see the same refusal. Check the Pi under navigation load. Block the next waypoint, steer around it if safe and verify the queue resumes from the actual position. |
 | **Proposed venue routes** | Walk the same-level route with the finished footprint. Check turns, boarding space, escape-route clearance, crowd sightlines and link coverage in the event layout. The plan assumes organiser permission. |
 
