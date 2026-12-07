@@ -49,7 +49,7 @@ The partition table (`min_spiffs.csv`, 1.9 MB app slots for Wi-Fi + BLE) only ch
 - **Turn (yellow):** hold to pivot on the spot.
 - **STOP (red):** works for the driver and watchers. Cancels the current driving session and ends freewheel. It can send one neutral while the previous input and feedback are fresh. Release and a new press restore driving.
 - **Speed limit (right in landscape, bottom in portrait):** 10–100 % of the configured command range. With the milestone 3 firmware, 50 % allows about 1.25 km/h forward or 0.25 km/h backward. The ESP32 uses −500 for full reverse. The speed readout converts the mean absolute wheel RPM estimates using the nominal 254 mm tyre diameter. Both wheels also spin during a pivot. **Locked:** hold the lock 1 s to unlock; it locks again 4 s after the last change. Starts at 40 % after every boot.
-- **Freewheel:** only at standstill. The ESP32 stops sending, the wheel board times out to zero power (triple beep), the pit can be pushed by hand. Driving is blocked until it is switched off.
+- **Freewheel:** available at standstill. The ESP32 stops sending UART commands. The milestone 3 board brakes on its timeout and releases speed control once both targets and both measured wheel speeds stay zero for 0.5 s. The pit can then be pushed by hand. The timeout sounds a triple beep.
 - **Lights:** cycles Rainbow → Ball pit → Warm white → Signals only.
 - **Edge glow:** the screen edges mirror the LED strip (top = front), synced to the ESP32 clock.
 - First phone to connect drives; others watch and get **Take control** when the driver leaves.
@@ -58,7 +58,7 @@ The partition table (`min_spiffs.csv`, 1.9 MB app slots for Wi-Fi + BLE) only ch
 
 The ESP32 gives the current driver a random ticket every 100 ms while motor feedback is fresh. The iPhone or browser samples its touch controls every 50 ms. A sample is eligible only until **250 ms after the ESP32 issued that ticket**. Several fresh samples may share a ticket. Lost input or 250 ms without new, checksum-valid wheel feedback ends the session and all motor transmissions, including zeros. A delayed packet or continued status traffic cannot extend the old hold.
 
-Normal movement goes through the ESP32 ramp. A physical control release requests neutral immediately. Startup, Stop, driver changes and sender-detected outages invalidate old tickets and require fresh feedback, a released control, neutral on the motor wire, and a new press. Closing the page or switching links also discards its gesture. Explicit Stop works without a driving ticket. The board retains its stock serial timeout. The four physical withdrawal targets and their measurement limits are in the [milestone 3 fault table](../docs/milestone-3/wheel-limits-and-timeout.md#what-to-record-on-the-raised-wheel-rig).
+Normal movement goes through the ESP32 ramp. A physical control release requests neutral immediately. Startup, Stop, driver changes and sender-detected outages invalidate old tickets and require fresh feedback, a released control, neutral on the motor wire, and a new press. Closing the page or switching links also discards its gesture. Explicit Stop works without a driving ticket. About 0.8 s after the last valid UART frame, the milestone 3 wheel board starts a local hard stop. The ESP32 can stay silent throughout. [Milestone 3 fault timings](../docs/milestone-3/wheel-limits-and-timeout.md#what-to-record-on-the-raised-wheel-rig)
 
 ## Protocol
 

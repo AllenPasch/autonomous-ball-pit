@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="680" height="245" viewBox="0 0 680 245" role="img" aria-labelledby="title description">
 <title id="title">Who can stop the pit</title>
-<desc id="description">A teammate attends the pit. The ESP32, later the Pi, checks for fresh driving input. The wheel board limits forward speed, reverse speed and turning. It handles normal and hard braking and withdraws drive if serial commands stop. Either red button cuts traction power independently.</desc>
+<desc id="description">A teammate attends the pit. The ESP32, later the Pi, checks for fresh driving input. The wheel board limits forward speed, reverse speed and turning. It brakes to zero by itself if serial commands stop. Normal and urgent powered stops have distinct profiles. Either red button cuts traction power independently.</desc>
 <defs>
 <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#176854" stroke-width="1.7" stroke-linejoin="round"/></marker>
 <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#a83c36" stroke-width="1.7" stroke-linejoin="round"/></marker>

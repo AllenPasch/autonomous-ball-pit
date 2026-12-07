@@ -38,7 +38,7 @@ static int driver = -1;  // allowed driver: WebSocket client number or ble::CLIE
 static uint8_t maxPct = DEFAULT_MAX_PCT;
 static Effect effect = Effect::Rainbow;
 static Adafruit_NeoPixel strip(LED_LAYOUT.total(), LED_PIN, NEO_GRB + NEO_KHZ800);
-static bool freewheel = false;  // no frames sent: wheel board times out to zero power
+static bool freewheel = false;  // UART silence lets the wheel board release speed control after standstill.
 static bool updating = false;
 static uint32_t lastMotionMs = 0, lastStatusMs = 0, lastLedMs = 0, noteMs = 0;
 static const char *note = "";

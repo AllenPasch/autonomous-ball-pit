@@ -2,13 +2,13 @@
 
 One teammate stays beside the pit whenever it is in use. The required build is a slow, manually driven ball pit. Obstacle assistance, phone controls and autonomous pickups are optional.
 
-![A teammate stays beside the pit. The onboard controller checks for fresh input. The wheel firmware limits speed and turning, handles normal and hard braking, and times out when serial commands cease. Either physical stop cuts drive power independently.](figures/motion-overview.svg)
+![A teammate stays beside the pit. The onboard controller checks for fresh input. The wheel firmware limits speed and turning, handles normal braking, and hard-brakes if serial commands cease. Either physical stop cuts drive power independently.](figures/motion-overview.svg)
 
 <img src="figures/vehicle-concept.jpg" width="520" alt="Concept drawing seen from the front and side. One padded step leads through the open short end. Netting covers the sides, back and roof. The rear drive wheel has a guard, and a red stop button is beside the entrance.">
 
 The base is a carpeted **1 × 2 m Mott Praktikus Light Nr. 11003**. The deck with its panel weighs **34 kg**. The two rear drives are **10-inch Cool&Fun pneumatic hub wheels** (Ø254 mm, 35 psi). The team ordered the **Pi 5 (4 GB), one C1 lidar and eight sonars**. The second red stop goes at the rear. Wheel loads, sensor coverage and loaded stopping distance remain unverified. [Hardware and axle placement](../codex-initial-plan/platform-and-wheels.md)
 
-**Motion limits.** Up to **2.5 km/h forward**, **0.5 km/h backward** where reverse is enabled, and **3.8°/s when turning**. The drive wheels gain at most **5 RPM/s**. A normal stop eases up to **0.40 m/s²** of braking. For an imminent obstacle the motor board accepts a stronger **0.60 m/s²** powered stop. Either red button still cuts drive power independently. [Stopping distances and brake profiles](stopping-and-tests.md#powered-braking)
+**Motion limits.** Up to **2.5 km/h forward**, **0.5 km/h backward** where reverse is enabled, and **3.8°/s when turning**. The drive wheels gain at most **5 RPM/s**. A normal stop eases up to **0.40 m/s²** of braking. The motor board uses a **0.60 m/s²** powered stop for an urgent obstacle request or about **0.8 s without a valid motor command**. It can finish braking even if the radio or UART stays silent. Either red button still cuts drive power independently. [Stopping distances and brake profiles](stopping-and-tests.md#powered-braking)
 
 [Build milestones](#build-milestones) · [Control system](#who-can-command-the-wheels) · [Phone mockup](#what-the-driver-sees) · [Sensor placement and optional vehicle checks](stopping-and-tests.md)
 
@@ -19,7 +19,7 @@ The base is a carpeted **1 × 2 m Mott Praktikus Light Nr. 11003**. The deck wit
 | Milestone | Commitment | What the team gets |
 |---|---|---|
 | **2 · Wheel proof** | **Required** | **Kitty’s** prototype drove the raised wheels from an iPhone over the ESP32 hotspot. The app also supports paired Bluetooth. [Recorded bench setup](../milestone-2/notes/2026-12-07-wheel-bench.md) |
-| **3 · Firmware limits** | **Required** | The ESP32 stops sending serial commands when either iPhone input or wheel feedback expires. The motor board limits forward speed, reverse speed and turning. It handles normal and hard powered stops and withdraws drive on its stock serial timeout. [Optional raised-wheel checks](../milestone-3/wheel-limits-and-timeout.md#what-to-record-on-the-raised-wheel-rig) |
+| **3 · Firmware limits** | **Required** | The ESP32 stops sending serial commands when either iPhone input or wheel feedback expires. The motor board limits forward speed, reverse speed and turning. It brakes both wheels to zero locally when its serial timer expires. [Optional raised-wheel checks](../milestone-3/wheel-limits-and-timeout.md#what-to-record-on-the-raised-wheel-rig) |
 | **4 · Rolling platform** | **Required** | Mount the two fixed drive wheels and two front swivel casters for supervised manual driving. Optional closed-floor trials cover the empty and ballasted platform and both physical stops. |
 | **5 · Driver assistance (ADAS)** | Optional | Advanced driver assistance lets the Pi veto an ESP32 request. Nav2 checks obstacles using **one type of sensor, either sonar or lidar**. Only the Pi connects to the wheel board over UART, its serial link. |
 | **6 · Ball pit body** | **Required** | **M4, the construction lead,** designs the enclosure, padded front step and wheel guards on the platform. Reserve mounting space, clear sightlines and protected cable routes before fixing the net or panels. [Placement sketch](stopping-and-tests.md#where-the-sensors-need-to-see) |

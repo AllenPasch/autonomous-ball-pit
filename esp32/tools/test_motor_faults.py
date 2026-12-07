@@ -67,6 +67,9 @@ def run(image):
         call('usart2_rx_check')
         return frame
 
+    # Model an already enabled wheel. The firmware repository also tests its actual speed trajectory.
+    cpu.mem_write(symbols['enable'], b'\x01')
+    cpu.mem_write(symbols['pwml'], struct.pack('<i', 200))
     for i in range(129):  # The last accepted command wraps to slot zero of the 128-entry trace.
         steer, speed, last_tick = -i, 100 + i, 20 * i
         frame = receive(steer, speed, last_tick)
@@ -75,7 +78,8 @@ def run(image):
         if step == 120:
             receive(0, 777, last_tick + step * 5, corrupt=True)
         call('handleTimeout')
-        assert read('ctrlModReq', 1) == (2 if step <= 160 else 0), step
+        assert read('timeoutFlgSerial', 1) == (step == 161)
+        assert read('ctrlModReq', 1) == 2 and read('ballPitHardStop', 1) == (step == 161)
     trace_build = 'ramp_trace' in symbols
     assert ('accepted_count' in symbols) == trace_build
     assert ('accepted_frames' in symbols) == trace_build
@@ -92,12 +96,17 @@ def run(image):
         if step == 120:
             receive(0, 0, last_tick + 1600, corrupt=True, header=0xabce)
         call('handleTimeout')
-        assert read('ctrlModReq', 1) == (2 if step <= 160 else 0)
+        assert read('timeoutFlgSerial', 1) == (step == 161) and read('ctrlModReq', 1) == 2
     assert bytes(cpu.mem_read(symbols['commandL'], 8)) == accepted
     if trace_build:
         assert read('accepted_count', 4) == 130
         assert struct.unpack('<IhhH', cpu.mem_read(symbols['accepted_frames'] + 12, 10)) == (last_tick+1000, 0, 0, 0xabce)
-    print('Command wire open: OPEN_MODE on service call 161. Board time and physical drive are unmeasured.')
+    cpu.mem_write(symbols['pwml'], bytes(4))
+    for elapsed in (0, 499, 500):  # standstill qualification across the millisecond clock wrap
+        cpu.mem_write(symbols['uwTick'], struct.pack('<I', (0xffffff00 + elapsed) & 0xffffffff))
+        call('handleTimeout')
+        assert read('ctrlModReq', 1) == (2 if elapsed < 500 else 0)
+    print('Silent UART: hard braking at service 161, then OPEN_MODE after 500 ms at reported standstill.')
 
     # Leave the actual GPIO high. Stop at the second pin read, the first iteration of the blocking wait.
     cpu.mem_write(symbols['enable'], bytes([1]))
