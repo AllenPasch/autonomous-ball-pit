@@ -9,5 +9,6 @@ A rideable ball pit for 40C3 in Hamburg. The base uses two hoverboard wheels for
 ## Design
 
 - [Ball pit safety concept](docs/safety-plan/README.md)
+- [Designing the 40C3 guest and supervisor experience](docs/safety-ux/README.md)
 - [Milestone 3 design and optional raised-wheel checks](docs/milestone-3/wheel-limits-and-timeout.md)
 - [Milestone 5 approved design for sonar-assisted manual driving](docs/milestone-5/sonar-assisted-manual-driving.md)
