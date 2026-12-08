@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="680" height="406" viewBox="0 0 680 406" role="img" aria-labelledby="title description">
 <title id="title">Who talks to the wheel board</title>
-<desc id="description">At milestones 2 to 4 the iPhone uses hotspot Wi-Fi or paired Bluetooth to reach the ESP32, which commands the wheel board. With milestone 5 fitted, the ESP32 sends requests only to the Raspberry Pi. One selected sensor type feeds Nav2 checks on the Pi. The Pi alone sends accepted commands to the wheel board over UART. Later phone, handheld and navigator requests use the same permission checks.</desc>
+<desc id="description">At milestones 2 to 4 the iPhone uses hotspot Wi-Fi or paired Bluetooth to reach the ESP32, which commands the wheel board. With milestone 5 fitted, the ESP32 sends requests only to the Raspberry Pi. Two front sonars feed Nav2 checks on the Pi. The Pi alone sends accepted commands to the wheel board over UART. Later phone, handheld and navigator requests use the same permission checks.</desc>
 <defs>
 <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#176854" stroke-width="1.7" stroke-linejoin="round"/></marker>
 <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#a83c36" stroke-width="1.7" stroke-linejoin="round"/></marker>
@@ -39,7 +39,7 @@
 <text x="466" y="281" font-size="14" fill="#47625d" font-weight="400" text-anchor="middle">UART</text>
 <path d="M440 294H487" stroke="#176854" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
 <rect x="22" y="355" width="233" height="38" rx="8" fill="#e7edf4" stroke="none" />
-<text x="138" y="380" font-size="17" fill="#193934" font-weight="700" text-anchor="middle">Sonar OR lidar at M5</text>
+<text x="138" y="380" font-size="17" fill="#193934" font-weight="700" text-anchor="middle">Two front sonars at M5</text>
 <path d="M256 375H287Q303 375 303 359V337" stroke="#176854" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
 <rect x="429" y="355" width="229" height="38" rx="8" fill="#eeece3" stroke="none" />
 <text x="543" y="380" font-size="17" fill="#193934" font-weight="650" text-anchor="middle">App / remote / planner</text>
