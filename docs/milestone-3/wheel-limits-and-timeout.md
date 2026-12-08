@@ -4,7 +4,7 @@
 
 ## Overview
 
-The `BALL_PIT_USART` motor-board firmware now limits each wheel’s commanded speed and acceleration after mixing steering and forward input. The iPhone and browser use the same control page. Its ESP32 sender stops all motor frames when either the sampled control or wheel feedback expires. The motor board starts a local hard stop when its stock serial timeout expires, even if the UART stays silent. The motor board reads the donor settings without writing flash. A compatible save can tighten the compiled limits, and raw UART neutral maps to zero on both axes. [Review decisions](review/goldfish_review_report.md#resolution-status) · [Project brainstorm](../codex-initial-plan/concepts_brief.md) · [Optional vehicle checks](../safety-plan/stopping-and-tests.md#how-we-decide-what-is-ready)
+The `BALL_PIT_USART` motor-board firmware now limits each wheel’s commanded speed and acceleration after mixing steering and forward input. The iPhone and browser use the same control page. Its ESP32 sender stops all motor frames when either the sampled control or wheel feedback expires. The motor board starts a local hard stop when its stock serial timeout expires, even if the UART stays silent. The motor board reads the donor settings without writing flash. A compatible save can tighten the compiled limits, and raw UART neutral maps to zero on both axes. [Review decisions](#egm-review-decisions) · [Project brainstorm](../codex-initial-plan/concepts_brief.md) · [Optional vehicle checks](../safety-plan/stopping-and-tests.md#how-we-decide-what-is-ready)
 
 **Motion limits are 2.5 km/h forward, 0.5 km/h in reverse, and 3.8°/s of yaw.** Each wheel may gain at most 5 RPM/s. On the nominal 254 mm tyres these straight-line limits are 52.22 and 10.44 RPM. The firmware rounds down to reachable motor targets. For the proposed outboard hubs it uses 1,000 mm as a lower bound on tyre-centre spacing. A narrower build needs its own `BALL_PIT_TRACK_MM` value. The yaw bound applies to mixed commands as well as pivots. A saved donor limit can further reduce speed. [Platform geometry](../codex-initial-plan/platform-and-wheels.md#maximum-velocity)
 
@@ -147,3 +147,19 @@ These steps use the `speed-ramp-limits` branch in the sibling `hoverboard-firmwa
    The [native ESP32 regression suite](../../esp32/test/test_logic/test_logic.cpp) records frames produced by the real writer under a frozen sampler and feedback loss. It covers late queues, replay after release, reboot, a busy UART and clock rollover. The [ARM emulator check](../../esp32/tools/test_motor_faults.py) runs the candidate's actual accepted-frame handler, timeout and held-button code. The firmware’s `make test-ball-pit-settings` runs blank, complete, corrupt and interrupted storage through two simulated boots each, including a rollover produced by the original firmware. It checks both controllers’ effective limits and enable decision, signed UART inputs including neutral and malformed hard stops, both brake profiles, continuous silence after Forward or a single stop frame, delayed wheel standstill, a reconnect during a pivot, a motor fault while braking in reverse, and byte preservation. The same target exercises backup and programming order with a simulated probe. [Firmware regressions](https://github.com/AllenPasch/hoverboard-firmware-hack-ball-pit/blob/speed-ramp-limits/tests/test_ball_pit_settings.py)
 
 7. **Optional raised-wheel checks.** The [fault table and procedure](#what-to-record-on-the-raised-wheel-rig) are shared with the safety guide. They do not gate software delivery.
+
+## EGM review decisions
+
+Status: resolved · 8 December 2026. Six findings accepted, one declined. None remain contested, escalated or open.
+
+| Finding | Decision | Outcome |
+|---|---|---|
+| B1 · Require a new press after a motor-board timeout | Declined | If only the command wire drops, the ESP32 can still see the driver holding Forward. After the hard stop, a fresh held command can resume motion once both wheel targets and measured speeds have stayed at zero for 500 ms. An outage detected by the ESP32 still requires a release and a new press. |
+| B2 · Preserve saved settings | Accepted | Startup reads and validates the donor settings without writing flash. An incompatible save keeps both motors disabled. Automated boot tests check the settings and their preservation. |
+| B3 · Make UART neutral exact | Accepted | Both axes use a fixed signed mapping. Automated receiver tests confirm that a valid `(0, 0)` frame requests zero on both axes. |
+| M1 · Expire stale operator input | Accepted | The ESP32 stops sending motor frames when the control sample’s ticket or wheel feedback reaches its 250 ms deadline. Pings alone cannot extend a held command. |
+| M2 · Bound the ramp and reach the target | Accepted | Each wheel can gain at most 5 RPM/s after steering and drive are mixed. Automated tests cover late updates and confirm that a sustained request reaches its attainable target. |
+| M3 · Define fault timing | Accepted | Frozen input, loss of either UART direction and a held power button each have a defined start event and observable outcome. Automated checks cover all four. Physical response times remain unmeasured. |
+| N1 · Identify the sender and signals | Accepted | The design traces the iPhone through the ESP32 to the motor board and distinguishes a request, an accepted UART frame, a wheel target and measured wheel speed. |
+
+Hardware deployment is pending for the handoff to Kitty. The new limits take effect on the vehicle once the milestone 3 firmware is installed.
