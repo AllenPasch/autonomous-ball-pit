@@ -50,7 +50,7 @@ Optional on the finished pit. After empty and secured-ballast stops, start at a 
 
 Milestone 6 reserves mounting space and cable routes even if milestone 5 is skipped. In **milestone 7**, mount the remaining sensors, including the front entrance sensor, and route their power and signal wiring clear of the step and moving wheels. An optional trial can check the readings and entrance hold from each installed position. During any setup trial with someone on the step, keep drive disabled.
 
-Nav2’s Collision Monitor can use either sonar ranges or laser scans to veto commands independently of a route planner. It is a software check. Actual coverage depends on the mounted sensors. [Nav2 Collision Monitor](https://api.nav2.org/nav2-jazzy/html/md_nav2_collision_monitor_README.html)
+In milestone 5, two sonars feed Nav2’s Collision Monitor. While Forward is held, its `approach` mode progressively lowers the speed target as a detected obstacle gets closer. If either sonar detects an obstacle inside the fixed inner `stop` zone, the Pi sends the hard-stop command and cancels the press. The driver can release and press again once clear. The monitor works without a route planner and can also use laser scans when fitted. Actual coverage depends on the mounted sensors. [Milestone 5 design](../codex-initial-plan/milestone-5/design_draft.md) · [Nav2 Collision Monitor](https://api.nav2.org/nav2-jazzy/html/md_nav2_collision_monitor_README.html)
 
 ## Personal brakes and boarding
 
