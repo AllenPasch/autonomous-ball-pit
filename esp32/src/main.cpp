@@ -31,16 +31,15 @@ static uart_dev_t *const wheelUart = UART_LL_GET_HW(UART_NUM_2);
 static uint32_t lastRxPoll;
 static portMUX_TYPE txLock = portMUX_INITIALIZER_UNLOCKED;
 static hover::FeedbackParser parser;
-static hover::Feedback feedback{};
-static bool haveFeedback = false;
-static uint32_t feedbackMs = 0;
+static WheelFeedback feedback;
 static int driver = -1;  // allowed driver: WebSocket client number or ble::CLIENT_ID
 static uint8_t maxPct = DEFAULT_MAX_PCT;
 static Effect effect = Effect::Rainbow;
 static Adafruit_NeoPixel strip(LED_LAYOUT.total(), LED_PIN, NEO_GRB + NEO_KHZ800);
 static bool freewheel = false;  // UART silence lets the wheel board release speed control after standstill.
+static uint32_t freewheelRequestedAt = 0;
 static bool updating = false;
-static uint32_t lastMotionMs = 0, lastStatusMs = 0, lastLedMs = 0, noteMs = 0;
+static uint32_t lastStatusMs = 0, lastLedMs = 0, noteMs = 0;
 static const char *note = "";
 
 static void setNote(const char *n) {
@@ -48,11 +47,9 @@ static void setNote(const char *n) {
   noteMs = millis();
 }
 
-static bool wheelsStill() {
-  return canFreewheel(writer.out, haveFeedback && millis() - feedbackMs < FEEDBACK_TIMEOUT_MS, feedback.speedL, feedback.speedR, STILL_RPM);
+static bool idleFor(uint32_t ms) {
+  return gate.current().isZero() && writer.out == Motion{0, 0} && feedback.stillFor(millis(), ms);
 }
-
-static bool idleFor(uint32_t ms) { return writer.out == Motion{0, 0} && millis() - lastMotionMs >= ms && wheelsStill(); }
 
 // A single RX FIFO with no background reader. Bytes in this snapshot arrived
 // after the previous snapshot began. Dating valid frames at that lower bound
@@ -68,14 +65,14 @@ static void pollFeedback() {
     uart_ll_rxfifo_rst(wheelUart);
     uart_ll_clr_intsts_mask(wheelUart, rxErrors);
     parser = {};
-    haveFeedback = false;
+    feedback = {};
     gate.loseFeedback();
   } else {
+    hover::Feedback frame;
     for (unsigned i = 0; i < n; ++i) {
-      if (parser.feed(bytes[i], feedback)) {
-        feedbackMs = lastRxPoll;
-        haveFeedback = true;
-        gate.feedback(feedbackMs, now);
+      if (parser.feed(bytes[i], frame)) {
+        feedback.observe(frame, lastRxPoll, now);
+        gate.feedback(lastRxPoll, now);
       }
     }
   }
@@ -89,7 +86,7 @@ static void serviceWheels() {
   uint32_t now = millis();
   if (writer.next(now, uart_ll_is_tx_idle(wheelUart), gate, RAMP, LIMITS, maxPct, frame)) {
     uart_ll_write_txfifo(wheelUart, frame, sizeof frame);
-    if (!(writer.out == Motion{0, 0})) lastMotionMs = now;
+    if (!(writer.out == Motion{0, 0})) feedback.stillSince = now;
   }
   portEXIT_CRITICAL(&txLock);
 }
@@ -133,17 +130,16 @@ static void handleMessage(int client, const char *msg) {
     maxPct = val < MIN_MAX_PCT ? MIN_MAX_PCT : (val > 100 ? 100 : val);
   } else if (sscanf(msg, "fw %ld", &val) == 1) {
     if (val && !freewheel) {
-      if (wheelsStill()) {
+      if (idleFor(0)) {
         freewheel = true;
+        freewheelRequestedAt = millis();
         gate.reset();
-        setNote("Freewheel on");
       } else {
-        setNote("Stand still first");
+        setNote(feedback.fresh(millis()) ? "Stand still first" : "Wheel feedback unavailable");
       }
     } else if (!val && freewheel) {
       freewheel = false;
       gate.reset();
-      setNote("Motors on");
     }
   } else if (!freewheel && parseControl(msg, sample)) {
     gate.onInput(sample, millis());
@@ -176,14 +172,15 @@ static void pollBle() {
 
 // One opaque ticket is shared by several fresh samples from the current driver.
 static void statusFor(int client, uint32_t now, Drive d, uint64_t ticket, char *json, size_t size) {
-  uint32_t age = now - feedbackMs;
-  long fbAge = haveFeedback ? (long)min(age, (uint32_t)INT32_MAX) : -1;
+  uint32_t age = now - feedback.sampledAt;
+  long fbAge = feedback.received ? (long)min(age, (uint32_t)INT32_MAX) : -1;
+  int fw = freewheel ? (feedback.releasedSince(freewheelRequestedAt, now) ? 2 : 1) : 0;
   char key[17] = "";
   if (client == driver && ticket) snprintf(key, sizeof key, "%016" PRIx64, ticket);
   snprintf(json, size,
            "{\"key\":\"%s\",\"me\":%d,\"drv\":%d,\"spd\":%d,\"str\":%d,\"arm\":%d,\"max\":%u,\"fw\":%d,\"fx\":%d,\"ms\":%lu,"
            "\"note\":\"%s\",\"fb\":%ld,\"bat\":%d,\"l\":%d,\"r\":%d,\"t\":%d}",
-           key, client == driver, driver >= 0, d.speed, d.steer, gate.armed(), maxPct, freewheel, (int)effect, (unsigned long)now, note, fbAge, feedback.batVoltage, feedback.speedL, feedback.speedR, feedback.boardTemp);
+           key, client == driver, driver >= 0, d.speed, d.steer, gate.armed(), maxPct, fw, (int)effect, (unsigned long)now, note, fbAge, feedback.last.batVoltage, feedback.last.speedL, feedback.last.speedR, feedback.last.boardTemp);
 }
 
 static void pushStatus(uint32_t now, Drive d) {
@@ -221,7 +218,8 @@ static void setupUpdatePage() {
       [] {
         if (!authorised()) return;
         bool ok = updating && !Update.hasError();
-        http.send(ok ? 200 : 500, "text/plain", ok ? "OK, restarting" : "Update failed or refused (stand still first)");
+        http.send(ok ? 200 : 500, "text/plain", ok ? "OK, restarting" :
+                  "Update failed or refused. Starting an update requires two seconds of fresh stationary wheel feedback.");
         if (ok) {
           delay(300);
           ESP.restart();
@@ -231,7 +229,7 @@ static void setupUpdatePage() {
       [] {
         HTTPUpload &up = http.upload();
         if (up.status == UPLOAD_FILE_START) {
-          updating = http.authenticate("ballpit", OTA_PASSWORD) && (freewheel || idleFor(IDLE_MS));
+          updating = http.authenticate("ballpit", OTA_PASSWORD) && idleFor(IDLE_MS);
           if (!updating) return;
           stopAll();
           serviceWheels();

@@ -25,11 +25,11 @@ test('only fresh, foreground controls produce ticketed samples on either link', 
       await page.goto(pathToFileURL(path.resolve(__dirname, '../../web/index.html')).href);
       await page.clock.runFor(20);
       if (native) await page.evaluate(() => window.ballpit.link(true, 'ble'));
-      const status = (key, me = 1) => page.evaluate(({key, me, native}) => {
-        const s = {key, me, drv: 1, fw: 0, arm: 1, max: 40, spd: 0, str: 0, fx: 0, fb: 0, l: 0, r: 0, bat: 4050, t: 310};
+      const status = (key, me = 1, extra = {}) => page.evaluate(({key, me, native, extra}) => {
+        const s = {key, me, drv: 1, fw: 0, arm: 1, max: 40, spd: 0, str: 0, fx: 0, fb: 0, l: 0, r: 0, bat: 4050, t: 310, ...extra};
         if (native) window.ballpit.status(s);
         else window.socket.onmessage({data: JSON.stringify(s)});
-      }, {key, me, native});
+      }, {key, me, native, extra});
       const messages = () => page.evaluate(() => window.sent.slice());
       const key = 'f123456789abcdef';
       await status(undefined); // legacy board cannot authorise movement
@@ -72,6 +72,16 @@ test('only fresh, foreground controls produce ticketed samples on either link', 
       assert.equal((await messages()).length, stopped.length + 1);
       assert.equal((await messages()).at(-1), 'stop');
       if (process.env.BALLPIT_SCREENSHOT) await page.screenshot({path: process.env.BALLPIT_SCREENSHOT});
+      const freewheelLabels = () => page.locator('#fw, #fwCover h2').allTextContents();
+      await status('', 1, {fw: 1, note: 'Freewheel on'}); // older senders cannot confirm release
+      assert.deepEqual(await freewheelLabels(), ['Freewheel requested', 'Freewheel requested']);
+      assert.notEqual(await page.locator('#toast').textContent(), 'Freewheel on');
+      await status('', 1, {fw: 2});
+      assert.deepEqual(await freewheelLabels(), ['Freewheel on', 'Freewheel on']);
+      await page.clock.runFor(250); // a lost status stream must also expire on the phone
+      assert.deepEqual(await freewheelLabels(), ['Freewheel requested', 'Freewheel requested']);
+      await status('', 1, {fw: 2, fb: 251});
+      assert.deepEqual(await freewheelLabels(), ['Freewheel requested', 'Freewheel requested']);
       await page.close();
     }
   } finally { await browser.close(); }

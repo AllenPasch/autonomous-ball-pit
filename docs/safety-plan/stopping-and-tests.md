@@ -16,6 +16,8 @@ All team-run checks on this page are optional. The software can be built and del
 
 Every valid UART frame resets the motor board’s timer. The ESP32 stops transmitting when input or wheel feedback expires. The motor board then finishes the stop by itself. After both wheel targets and both measured speeds read zero for 0.5 s, it releases speed control if the link is still silent, preserving Freewheel. A faulty sender repeating a valid old Forward command can keep resetting the timer. [Motor-board timeout handler](https://github.com/AllenPasch/hoverboard-firmware-hack-ball-pit/blob/speed-ramp-limits/Src/util.c)
 
+**Freewheel requested** means the phone is waiting for fresh confirmation from both wheel controllers. **Freewheel on** means they have released speed control. A wheel can still creep between Hall sensor pulses. Wireless ESP32 updates require two seconds of fresh, stationary wheel feedback even in Freewheel.
+
 ## Powered braking
 
 | From steady forward travel at 2.5 km/h | Peak braking | Jerk limit | Modeled time | Modeled travel |

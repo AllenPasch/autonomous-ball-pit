@@ -13,11 +13,10 @@ constexpr uint32_t HOVER_BAUD = 115200;
 constexpr MotionLimits LIMITS = {1000, 500, 1000};  // forward, reverse, steer input ranges
 constexpr uint8_t DEFAULT_MAX_PCT = 40;             // speed limit after boot
 constexpr uint8_t MIN_MAX_PCT = 10;
-// ESP32-side ramp per 20 ms tick, on top of the wheel firmware's own: 0 -> full in 1 s, full -> 0 in 0.5 s.
+// Steps per 20 ms for nonzero requests. Releasing the control sends neutral immediately.
 constexpr Ramp RAMP = {20, 40};
 
 constexpr uint32_t IDLE_MS = 2000;          // updates accepted only after this long at rest
-constexpr int16_t STILL_RPM = 5;            // wheels count as still below this
 
 constexpr const char *AP_SSID = "ballpit";
 constexpr const char *HOSTNAME = "ballpit";

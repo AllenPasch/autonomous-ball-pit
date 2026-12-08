@@ -7,6 +7,7 @@ namespace hover {
 
 constexpr uint16_t START_FRAME = 0xABCD;
 constexpr uint16_t HARD_STOP_FRAME = 0xABCE;  // Ball-pit firmware only; both motion words must be zero.
+constexpr uint16_t FREEWHEEL_RELEASED = 0x8000;  // cmdLed bit set when both motor controllers have released speed control.
 constexpr int COMMAND_SIZE = 8;    // start, steer, speed, checksum
 constexpr int FEEDBACK_SIZE = 18;  // start, cmd1, cmd2, speedR, speedL, batVoltage, boardTemp, cmdLed, checksum
 

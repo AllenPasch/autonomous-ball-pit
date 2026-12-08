@@ -230,11 +230,59 @@ void test_ramp_accelerates_slowly_and_brakes_faster() {
 }
 
 void test_freewheel_only_when_still() {
-  TEST_ASSERT_TRUE(canFreewheel({0, 0}, true, 2, -3, 5));
-  TEST_ASSERT_FALSE(canFreewheel({0, 20}, true, 0, 0, 5));
-  TEST_ASSERT_FALSE(canFreewheel({0, 0}, true, 40, 0, 5));
-  TEST_ASSERT_FALSE(canFreewheel({0, 0}, true, 0, -6, 5));
-  TEST_ASSERT_TRUE(canFreewheel({0, 0}, false, 99, 99, 5));
+  WheelFeedback f;
+  hover::Feedback frame{};
+  TEST_ASSERT_FALSE(f.stillFor(5000, 0));
+  frame.speedL = 52;
+  f.observe(frame, 5000, 5000);
+  TEST_ASSERT_FALSE(f.stillFor(5250, 0));  // last reading was full speed, return wire now silent
+  frame.speedL = 0;
+  frame.speedR = -2;
+  f.observe(frame, 5300, 5300);
+  TEST_ASSERT_FALSE(f.stillFor(5300, 0));  // a slow pivot is still movement
+  frame.speedR = 0;
+  frame.cmd1 = 1;
+  f.observe(frame, 5310, 5310);
+  TEST_ASSERT_FALSE(f.stillFor(5310, 0));
+  frame.cmd1 = 0;
+  f.observe(frame, 5320, 5320);
+  TEST_ASSERT_TRUE(f.stillFor(5320, 0));
+  TEST_ASSERT_FALSE(f.stillFor(5570, 0));  // an old zero is also unknown
+}
+
+void test_update_needs_two_seconds_of_continuous_standstill() {
+  WheelFeedback f;
+  hover::Feedback frame{};
+  const uint32_t start = UINT32_MAX - 1000;
+  for (uint32_t t = 0; t <= 2000; t += 100) {
+    if (t == 2000) TEST_ASSERT_FALSE(f.stillFor(start + t, 2000));  // last observed zero is still at 1900
+    f.observe(frame, start + t, start + t);
+    TEST_ASSERT_EQUAL(t == 2000, f.stillFor(start + t, 2000));
+  }
+  TEST_ASSERT_FALSE(f.stillFor(start + 2250, 2000));
+  f.observe(frame, start + 2100, start + 2500);  // late FIFO contents
+  TEST_ASSERT_FALSE(f.stillFor(start + 2500, 0));
+  f.observe(frame, start + 2510, start + 2515);
+  TEST_ASSERT_FALSE(f.stillFor(start + 2515, 2000));
+  frame.speedL = 1;
+  f.observe(frame, start + 2600, start + 2600);
+  frame.speedL = 0;
+  f.observe(frame, start + 2610, start + 2610);
+  TEST_ASSERT_FALSE(f.stillFor(start + 2610, 1));
+}
+
+void test_freewheel_needs_a_fresh_board_ack_after_the_request() {
+  WheelFeedback f;
+  hover::Feedback frame{};
+  const uint32_t request = UINT32_MAX - 5;
+  frame.cmdLed = 0x00ff;  // stock sideboard LED bits
+  f.observe(frame, request + 1, request + 1);
+  TEST_ASSERT_FALSE(f.releasedSince(request, request + 1));
+  frame.cmdLed |= 0x8000;
+  f.observe(frame, request + 2, request + 2);
+  TEST_ASSERT_FALSE(f.releasedSince(request + 2, request + 3));
+  TEST_ASSERT_TRUE(f.releasedSince(request, request + 10));
+  TEST_ASSERT_FALSE(f.releasedSince(request, request + 252));
 }
 
 void test_command_frame_matches_hoverserial() {
@@ -330,6 +378,8 @@ int main() {
   RUN_TEST(test_motion_scales_with_limits_and_speed_limit);
   RUN_TEST(test_ramp_accelerates_slowly_and_brakes_faster);
   RUN_TEST(test_freewheel_only_when_still);
+  RUN_TEST(test_update_needs_two_seconds_of_continuous_standstill);
+  RUN_TEST(test_freewheel_needs_a_fresh_board_ack_after_the_request);
   RUN_TEST(test_hard_stop_wire_frame_and_deadline);
   RUN_TEST(test_fresh_released_input_keeps_a_powered_stop_live);
   RUN_TEST(test_command_frame_matches_hoverserial);

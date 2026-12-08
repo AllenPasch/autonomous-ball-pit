@@ -42,13 +42,31 @@ struct Ramp {
   Motion step(Motion cur, Motion target) const { return {step(cur.steer, target.steer), step(cur.speed, target.speed)}; }
 };
 
-// Freewheel is only allowed when nothing is commanded and the wheels are (nearly) still.
-inline bool canFreewheel(Motion commanded, bool haveFeedback, int16_t rpmL, int16_t rpmR, int16_t stillRpm) {
-  if (!(commanded == Motion{0, 0})) return false;
-  if (!haveFeedback) return true;  // board silent: it is not driving anyway
-  auto mag = [](int16_t v) { return v < 0 ? -v : v; };
-  return mag(rpmL) <= stillRpm && mag(rpmR) <= stillRpm;
-}
+struct WheelFeedback {
+  hover::Feedback last{};
+  bool received = false;
+  uint32_t sampledAt = 0, stillSince = 0;
+
+  bool fresh(uint32_t now) const { return received && now - sampledAt < FEEDBACK_TIMEOUT_MS; }
+
+  bool stillFor(uint32_t now, uint32_t duration) const {
+    // Only observed samples count toward the dwell, including when the latest sample is still fresh.
+    return fresh(now) && !last.cmd1 && !last.cmd2 && !last.speedL && !last.speedR &&
+           (!duration || now - stillSince >= duration + (now - sampledAt));
+  }
+
+  void observe(const hover::Feedback &frame, uint32_t earliest, uint32_t now) {
+    // Start the stationary interval when we first see a zero after movement or a feedback gap.
+    if (!stillFor(now, 0)) stillSince = now;
+    last = frame;
+    sampledAt = earliest;
+    received = true;
+  }
+
+  bool releasedSince(uint32_t requestAt, uint32_t now) const {
+    return fresh(now) && now - sampledAt < now - requestAt && (last.cmdLed & hover::FREEWHEEL_RELEASED);
+  }
+};
 
 // The sole producer of motor frames. The caller writes directly into an idle UART FIFO.
 constexpr uint32_t HOVER_SEND_MS = 20;

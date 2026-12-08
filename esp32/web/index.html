@@ -117,8 +117,8 @@ button:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
       <div class="knob ball" id="knob"></div>
       <div class="hint" id="hint">Put your thumb here and drag</div>
       <div class="cover" id="fwCover">
-        <h2>Freewheel requested</h2>
-        <p>Once the wheels stop and the brake releases, you can push the pit by hand. The board beeps in Freewheel.</p>
+        <h2 id="fwTitle">Freewheel requested</h2>
+        <p id="fwDetail"></p>
         <button class="pill alt" id="fwOff">Exit Freewheel</button>
       </div>
       <div class="cover" id="watchCover">
@@ -342,7 +342,6 @@ function request() {
 }
 function feedbackFresh() { return link.up && st.fb >= 0 && st.fb + performance.now() - statusReceivedAt < freshnessMs; }
 function sampleControls() {
-  if (!feedbackFresh() && $('kmh').textContent !== '—') $('kmh').textContent = '—';
   if (st.key && performance.now() - statusReceivedAt >= freshnessMs) {
     st.key = '';
     render();
@@ -359,11 +358,11 @@ function sampleControls() {
 setInterval(sampleControls, 50);
 
 // ---------- render ----------
-let toastTimer;
+let toastTimer, feedbackExpiry;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2500); }
 function onLink(up, mode) {
   link.up = up; link.mode = mode || link.mode; st.key = '';
-  if (!up) releaseAll();
+  if (!up) { statusReceivedAt = -Infinity; releaseAll(); }
   const name = link.mode === 'ble' ? 'Bluetooth' : 'Wi-Fi';
   $('link').className = 'link ' + (up ? 'ok' : 'bad');
   $('linkText').textContent = up ? name : 'Offline';
@@ -381,9 +380,11 @@ function onStatus(s) {
   if (s.ms !== undefined) clockOffset = s.ms - performance.now();
   st = s;
   statusReceivedAt = performance.now();
+  clearTimeout(feedbackExpiry);
+  if (s.fb >= 0 && s.fb < freshnessMs) feedbackExpiry = setTimeout(render, freshnessMs - s.fb);
   if (!foreground || document.hidden) st.key = '';
   if (wasMe !== s.me || s.fw) releaseAll();
-  if (s.note && s.note !== prevNote) toast(s.note);
+  if (s.note && s.note !== prevNote && s.note !== 'Freewheel on') toast(s.note);
   render();
 }
 function render() {
@@ -399,7 +400,11 @@ function render() {
   } else { $('volt').textContent = 'no board'; $('cell').style.width = 0; }
   $('fw').hidden = !drive; $('fx').hidden = !drive;
   $('fx').textContent = 'Lights: ' + (EFFECTS[st.fx] || EFFECTS[0]); $('fw').classList.toggle('on', fw); $('fw').setAttribute('aria-pressed', fw);
-  $('fw').textContent = fw ? 'Freewheel on' : 'Freewheel';
+  const released = st.fw === 2 && feedbackFresh();
+  const fwLabel = released ? 'Freewheel on' : 'Freewheel requested';
+  $('fw').textContent = fw ? fwLabel : 'Freewheel';
+  $('fwTitle').textContent = fwLabel;
+  $('fwDetail').textContent = released ? 'The wheel board has released speed control.' : 'Waiting for the wheel board to confirm brake release.';
   $('fwCover').classList.toggle('show', drive && fw);
   $('watchCover').classList.toggle('show', link.up && !st.me);
   $('watchTitle').textContent = st.drv ? 'Someone else is driving' : 'Nobody is driving';
