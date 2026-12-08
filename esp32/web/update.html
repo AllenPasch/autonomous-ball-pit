@@ -5,8 +5,8 @@
 button{font:inherit;padding:12px 20px;border:0;border-radius:10px;background:#3d7bff;color:#fff}progress{width:100%}</style>
 </head><body>
 <h2>Update ESP32 firmware</h2>
-<p>Pick <code>firmware.bin</code> from <code>esp32/.pio/build/usb/</code>. The pit must be at rest (or in freewheel).
-Driving is blocked during the upload; the ESP32 restarts afterwards.</p>
+<p>Pick <code>firmware.bin</code> from <code>esp32/.pio/build/usb/</code>. Updates need two seconds of fresh wheel feedback showing zero speed and neutral commands, including in Freewheel.
+Driving is blocked during the upload. The ESP32 restarts afterwards.</p>
 <input id="f" type="file" accept=".bin"><p><button id="go">Upload</button></p>
 <progress id="p" max="100" value="0"></progress><p id="msg"></p>
 <p><a href="/" style="color:#888">Back to driving</a></p>

@@ -10,15 +10,17 @@ final class LinkController: ObservableObject {
     @Published var showPicker = false
     private(set) var mode: Mode
     private(set) var isUp = false
+    private var active = false
+    private var pageLoaded = false
 
     /// Set by the web view: delivers status JSON and link changes to the page.
     var toPage: ((String) -> Void)?
 
     private lazy var wifi = WiFiLink(
-        onStatus: { [weak self] json in self?.deliver(status: json) },
+        onStatus: { [weak self] json in self?.deliver(status: json, from: .wifi) },
         onState: { [weak self] up in self?.setUp(up, for: .wifi) })
     private lazy var ble = BLELink(
-        onStatus: { [weak self] json in self?.deliver(status: json) },
+        onStatus: { [weak self] json in self?.deliver(status: json, from: .ble) },
         onState: { [weak self] up in self?.setUp(up, for: .ble) })
 
     init() {
@@ -27,8 +29,15 @@ final class LinkController: ObservableObject {
 
     /// The page finished loading: start the chosen link and tell the page its state.
     func pageReady() {
+        pageLoaded = true
         start()
         pushLink()
+    }
+
+    func setActive(_ value: Bool) {
+        guard active != value else { return }
+        active = value
+        if active { start() } else { stop() }
     }
 
     func use(_ newMode: Mode) {
@@ -42,6 +51,7 @@ final class LinkController: ObservableObject {
     }
 
     func send(_ text: String) {
+        guard active && isUp else { return }
         switch mode {
         case .wifi: wifi.send(text)
         case .ble: ble.send(text)
@@ -49,6 +59,7 @@ final class LinkController: ObservableObject {
     }
 
     private func start() {
+        guard active && pageLoaded else { return }
         switch mode {
         case .wifi: wifi.start()
         case .ble: ble.start()
@@ -66,8 +77,8 @@ final class LinkController: ObservableObject {
         pushLink()
     }
 
-    private func deliver(status json: String) {
-        guard let literal = Self.jsString(json) else { return }
+    private func deliver(status json: String, from source: Mode) {
+        guard active, isUp, source == mode, let literal = Self.jsString(json) else { return }
         toPage?("window.ballpit && window.ballpit.status(\(literal))")
     }
 

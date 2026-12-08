@@ -15,6 +15,7 @@ final class BLELink: NSObject {
     private var peripheral: CBPeripheral?
     private var commandChar: CBCharacteristic?
     private var running = false
+    private var readingStatus = false
 
     init(onStatus: @escaping (String) -> Void, onState: @escaping (Bool) -> Void) {
         self.onStatus = onStatus
@@ -36,12 +37,14 @@ final class BLELink: NSObject {
         if let p = peripheral { central?.cancelPeripheralConnection(p) }
         peripheral = nil
         commandChar = nil
+        readingStatus = false
         onState(false)
     }
 
     func send(_ text: String) {
         guard let p = peripheral, let c = commandChar, let data = text.data(using: .utf8) else { return }
-        p.writeValue(data, for: c, type: .withoutResponse)
+        if text == "stop" || data.count > p.maximumWriteValueLength(for: .withoutResponse) { p.writeValue(data, for: c, type: .withResponse) }
+        else if p.canSendWriteWithoutResponse { p.writeValue(data, for: c, type: .withoutResponse) }
     }
 
     private func scan() {
@@ -64,6 +67,7 @@ final class BLELink: NSObject {
     private func lost() {
         peripheral = nil
         commandChar = nil
+        readingStatus = false
         onState(false)
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_000_000_000)
@@ -79,43 +83,59 @@ extension BLELink: CBCentralManagerDelegate {
 
     nonisolated func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                                     advertisementData: [String: Any], rssi RSSI: NSNumber) {
-        MainActor.assumeIsolated { if self.peripheral == nil { self.connect(peripheral) } }
+        MainActor.assumeIsolated { if self.running && self.peripheral == nil { self.connect(peripheral) } }
     }
 
     nonisolated func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
-        peripheral.discoverServices([Self.service])
+        MainActor.assumeIsolated {
+            guard self.running && peripheral === self.peripheral else { return }
+            peripheral.discoverServices([Self.service])
+        }
     }
 
     nonisolated func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
-        MainActor.assumeIsolated { self.lost() }
+        MainActor.assumeIsolated { if self.running && peripheral === self.peripheral { self.lost() } }
     }
 
     nonisolated func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
-        MainActor.assumeIsolated { if self.running { self.lost() } }
+        MainActor.assumeIsolated { if self.running && peripheral === self.peripheral { self.lost() } }
     }
 }
 
 extension BLELink: CBPeripheralDelegate {
     nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
-        guard let s = peripheral.services?.first(where: { $0.uuid == Self.service }) else { return }
-        peripheral.discoverCharacteristics([Self.command, Self.status], for: s)
+        MainActor.assumeIsolated {
+            guard self.running, peripheral === self.peripheral,
+                  let s = peripheral.services?.first(where: { $0.uuid == Self.service }) else { return }
+            peripheral.discoverCharacteristics([Self.command, Self.status], for: s)
+        }
     }
 
     nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
-        let chars = service.characteristics ?? []
         MainActor.assumeIsolated {
+            guard self.running, peripheral === self.peripheral, let chars = service.characteristics else { return }
             self.commandChar = chars.first { $0.uuid == Self.command }
-        }
-        if let status = chars.first(where: { $0.uuid == Self.status }) {
-            peripheral.readValue(for: status)  // triggers pairing (PIN) on the first connection
-            peripheral.setNotifyValue(true, for: status)
+            if let status = chars.first(where: { $0.uuid == Self.status }) {
+                peripheral.readValue(for: status)  // triggers pairing (PIN) on the first connection
+                peripheral.setNotifyValue(true, for: status)
+            }
         }
     }
 
     nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
-        guard error == nil, characteristic.uuid == Self.status, let data = characteristic.value,
-              let json = String(data: data, encoding: .utf8) else { return }
         MainActor.assumeIsolated {
+            guard self.running, peripheral === self.peripheral, characteristic.uuid == Self.status else { return }
+            guard error == nil, let data = characteristic.value,
+                  let json = String(data: data, encoding: .utf8) else { self.readingStatus = false; return }
+            if json == "!" {
+                if !self.readingStatus {
+                    self.readingStatus = true
+                    peripheral.readValue(for: characteristic)
+                }
+                return
+            }
+            self.readingStatus = false
+            guard json.hasPrefix("{"), json.hasSuffix("}") else { return }
             self.onState(true)
             self.onStatus(json)
         }

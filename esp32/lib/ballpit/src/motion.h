@@ -1,9 +1,9 @@
 // Turns a driver request into the hoverboard's steer/speed inputs (range -1000..1000).
-// The wheel board mixes them: right = speed - steer/2, left = speed + steer/2
-// (STEER_COEFFICIENT 0.5 in the FOC firmware), so steer alone pivots on the spot.
+// Steer alone requests a pivot. The ball-pit motor board sets its physical yaw limit.
 #pragma once
 #include <stdint.h>
 #include "drive_gate.h"
+#include "hover_protocol.h"
 
 struct Motion {
   int16_t steer;
@@ -14,7 +14,7 @@ struct Motion {
 struct MotionLimits {
   int16_t forward;  // speed input at 100 % forward
   int16_t back;     // speed input at 100 % reverse (positive number)
-  int16_t steer;    // steer input at 100 % steer; each wheel turns at half this
+  int16_t steer;    // steer input at 100 % steer
 };
 
 // maxPct: driver's speed limit (0..100), scales everything.
@@ -42,10 +42,50 @@ struct Ramp {
   Motion step(Motion cur, Motion target) const { return {step(cur.steer, target.steer), step(cur.speed, target.speed)}; }
 };
 
-// Freewheel is only allowed when nothing is commanded and the wheels are (nearly) still.
-inline bool canFreewheel(Motion commanded, bool haveFeedback, int16_t rpmL, int16_t rpmR, int16_t stillRpm) {
-  if (!(commanded == Motion{0, 0})) return false;
-  if (!haveFeedback) return true;  // board silent: it is not driving anyway
-  auto mag = [](int16_t v) { return v < 0 ? -v : v; };
-  return mag(rpmL) <= stillRpm && mag(rpmR) <= stillRpm;
-}
+struct WheelFeedback {
+  hover::Feedback last{};
+  bool received = false;
+  uint32_t sampledAt = 0, stillSince = 0;
+
+  bool fresh(uint32_t now) const { return received && now - sampledAt < FEEDBACK_TIMEOUT_MS; }
+
+  bool stillFor(uint32_t now, uint32_t duration) const {
+    // Only observed samples count toward the dwell, including when the latest sample is still fresh.
+    return fresh(now) && !last.cmd1 && !last.cmd2 && !last.speedL && !last.speedR &&
+           (!duration || now - stillSince >= duration + (now - sampledAt));
+  }
+
+  void observe(const hover::Feedback &frame, uint32_t earliest, uint32_t now) {
+    // Start the stationary interval when we first see a zero after movement or a feedback gap.
+    if (!stillFor(now, 0)) stillSince = now;
+    last = frame;
+    sampledAt = earliest;
+    received = true;
+  }
+
+  bool releasedSince(uint32_t requestAt, uint32_t now) const {
+    return fresh(now) && now - sampledAt < now - requestAt && (last.cmdLed & hover::FREEWHEEL_RELEASED);
+  }
+};
+
+// The sole producer of motor frames. The caller writes directly into an idle UART FIFO.
+constexpr uint32_t HOVER_SEND_MS = 20;
+struct WheelWriter {
+  Motion out{0, 0};
+  uint32_t lastMs = 0;
+
+  bool next(uint32_t now, bool txIdle, DriveGate &gate, const Ramp &ramp,
+            const MotionLimits &limits, uint8_t maxPct, uint8_t frame[hover::COMMAND_SIZE]) {
+    gate.poll(now);
+    if (!gate.armed()) out = {0, 0};
+    if (!txIdle || now - lastMs < HOVER_SEND_MS) return false;
+    Drive d;
+    bool hard;
+    if (!gate.takeCommand(now, d, &hard)) return false;
+    out = d.isZero() ? Motion{0, 0} : ramp.step(out, toMotion(d, limits, maxPct));
+    if (hard) hover::buildHardStop(frame);
+    else hover::buildCommand(out.steer, out.speed, frame);
+    lastMs = now;
+    return true;
+  }
+};

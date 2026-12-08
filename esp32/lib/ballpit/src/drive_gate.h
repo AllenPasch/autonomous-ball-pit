@@ -1,60 +1,124 @@
-// Decides which drive request is live. Pure logic, no Arduino: unit-tested on the host.
-//
-// Rules (docs/safety-plan/stopping-and-tests.md):
-// - Motion needs a fresh input. A repeated or older sequence number never renews it.
-// - Input older than timeoutMs ends motion.
-// - After a timeout, STOP or driver change, motion needs a release (zero request) first.
+// Both transports use the ESP32's clock. A ticket must reach the page before it can sample a control.
 #pragma once
+#include <errno.h>
 #include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 
-// Driver request in percent of the current limits: speed + forward, steer + right.
+constexpr uint32_t INPUT_TIMEOUT_MS = 250, FEEDBACK_TIMEOUT_MS = 250, STATUS_MS = 100;
+
 struct Drive {
-  int8_t speed;
-  int8_t steer;
+  int8_t speed, steer;
   bool isZero() const { return speed == 0 && steer == 0; }
 };
 
-inline int8_t clampPct(long v) { return (int8_t)(v > 100 ? 100 : (v < -100 ? -100 : v)); }
+struct ControlSample {
+  uint64_t ticket;
+  uint32_t seq;
+  Drive drive;
+  bool held;  // A centred stick under a thumb is still held.
+};
+
+inline bool parseControl(const char *p, ControlSample &s) {
+  if ((*p != 'd' && *p != 'r') || p[1] != ' ') return false;
+  bool held = *p == 'd';
+  p += 2;
+  if (strspn(p, "0123456789abcdef") != 16 || p[16] != ' ') return false;
+  uint64_t ticket = strtoull(p, nullptr, 16);
+  p += 17;
+  if (*p < '0' || *p > '9') return false;
+  char *end;
+  errno = 0;
+  unsigned long seq = strtoul(p, &end, 10);
+  if (!ticket || !seq || errno || seq > UINT32_MAX || *end != ' ') return false;
+  p = end + 1;
+  long speed = strtol(p, &end, 10);
+  if (end == p || speed < -100 || speed > 100 || *end != ' ') return false;
+  p = end + 1;
+  long steer = strtol(p, &end, 10);
+  if (end == p || *end || steer < -100 || steer > 100 || (!held && (steer || speed))) return false;
+  s = {ticket, (uint32_t)seq, {(int8_t)speed, (int8_t)steer}, held};
+  return true;
+}
 
 class DriveGate {
  public:
-  explicit DriveGate(uint32_t timeoutMs) : timeoutMs_(timeoutMs) {}
+  void reset() {
+    for (auto &t : tickets_) t.id = 0;
+    seq_ = 0;
+    armed_ = neutralDue_ = stopDue_ = hardDue_ = false;
+    drive_ = {0, 0};
+  }
 
-  // A message from the current driver. Returns false if ignored as stale.
-  bool onInput(Drive d, uint32_t seq, uint32_t nowMs) {
-    if (haveSeq_ && seq <= lastSeq_) return false;
-    haveSeq_ = true;
-    lastSeq_ = seq;
-    lastMs_ = nowMs;
-    if (d.isZero()) armed_ = true;
-    drive_ = armed_ ? d : Drive{0, 0};
+  void loseFeedback() { feedbackLive_ = false; reset(); }
+
+  void poll(uint32_t now) {
+    if (feedbackLive_ && now - feedbackAt_ >= FEEDBACK_TIMEOUT_MS) loseFeedback();
+    if ((armed_ || stopDue_) && now - sampleAt_ >= INPUT_TIMEOUT_MS) reset();
+  }
+
+  void feedback(uint32_t earliestArrival, uint32_t now) {
+    poll(now);  // a new frame cannot hide an outage in the old session
+    if (now - earliestArrival >= FEEDBACK_TIMEOUT_MS) return;
+    feedbackAt_ = earliestArrival;
+    feedbackLive_ = true;
+  }
+
+  bool issue(uint64_t id, uint32_t now) {
+    poll(now);
+    if (!feedbackLive_ || !id) return false;
+    tickets_[next_] = {id, now};
+    next_ = (next_ + 1) % ticketCount;
     return true;
   }
 
-  Drive current(uint32_t nowMs) {
-    // Signed age: a nowMs read just before an input arrived must not look like a timeout.
-    if (!drive_.isZero() && (int32_t)(nowMs - lastMs_) > (int32_t)timeoutMs_) {
-      drive_ = {0, 0};
-      armed_ = false;
+  bool onInput(const ControlSample &s, uint32_t now) {
+    poll(now);
+    if (!feedbackLive_ || !s.ticket || s.seq <= seq_) return false;
+    for (const auto &t : tickets_) {
+      if (s.ticket != t.id || now - t.issued >= INPUT_TIMEOUT_MS) continue;
+      seq_ = s.seq;
+      if (!armed_ && s.held) return false;
+      if (!s.held) neutralDue_ = true;
+      armed_ = true;
+      drive_ = s.drive;
+      sampleAt_ = t.issued;
+      return true;
     }
-    return drive_;
+    return false;
   }
 
-  // STOP, driver change or mode change: stop and require a release before moving.
-  void reset() {
-    drive_ = {0, 0};
-    armed_ = false;
-    haveSeq_ = false;
+  void stop(uint32_t now, bool hard = false) {
+    poll(now);
+    bool sendNeutral = armed_ || stopDue_;
+    bool sendHard = sendNeutral && (hard || hardDue_);
+    reset();
+    stopDue_ = sendNeutral;  // one explicit STOP frame, only within the original deadline
+    hardDue_ = sendHard;
   }
 
-  uint32_t lastInputMs() const { return lastMs_; }
+  bool takeCommand(uint32_t now, Drive &d, bool *hard = nullptr) {
+    poll(now);
+    d = {0, 0};
+    if (hard) *hard = hardDue_;
+    if (stopDue_ || neutralDue_) {
+      stopDue_ = neutralDue_ = hardDue_ = false;
+      return true;
+    }
+    if (!armed_) return false;  // silence lets the stock motor timeout expire
+    d = drive_;
+    return true;
+  }
+
+  Drive current() const { return drive_; }
   bool armed() const { return armed_; }
 
  private:
-  uint32_t timeoutMs_;
-  uint32_t lastMs_ = 0;
-  uint32_t lastSeq_ = 0;
-  bool haveSeq_ = false;
-  bool armed_ = false;
-  Drive drive_ = {0, 0};
+  struct Ticket { uint64_t id; uint32_t issued; };
+  static constexpr unsigned ticketCount = 1 + (INPUT_TIMEOUT_MS - 1) / STATUS_MS;
+  Ticket tickets_[ticketCount]{};
+  unsigned next_ = 0;
+  uint32_t seq_ = 0, sampleAt_ = 0, feedbackAt_ = 0;
+  bool feedbackLive_ = false, armed_ = false, neutralDue_ = false, stopDue_ = false, hardDue_ = false;
+  Drive drive_{0, 0};
 };

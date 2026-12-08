@@ -105,7 +105,7 @@ button:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
   <header class="bar">
     <button class="link" id="link" aria-label="Connection"><i></i><span id="linkText">Connecting</span></button>
     <span class="who" id="who"></span>
-    <div class="speed" aria-live="polite"><b id="kmh">0.0</b><span>km/h</span></div>
+    <div class="speed" aria-live="polite"><b id="kmh">—</b><span>est. wheel km/h</span></div>
     <div class="batt" title="Battery"><div class="cell"><i id="cell"></i></div><span id="volt">–</span></div>
     <button class="fw" id="fx" aria-label="Change light effect">Lights</button>
     <button class="fw" id="fw" aria-pressed="false">Freewheel</button>
@@ -117,9 +117,9 @@ button:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
       <div class="knob ball" id="knob"></div>
       <div class="hint" id="hint">Put your thumb here and drag</div>
       <div class="cover" id="fwCover">
-        <h2>Motors are off</h2>
-        <p>The pit rolls freely. Push it by hand. The board beeps while freewheel is on.</p>
-        <button class="pill alt" id="fwOff">Turn motors on</button>
+        <h2 id="fwTitle">Freewheel requested</h2>
+        <p id="fwDetail"></p>
+        <button class="pill alt" id="fwOff">Exit Freewheel</button>
       </div>
       <div class="cover" id="watchCover">
         <h2 id="watchTitle">Someone else is driving</h2>
@@ -140,7 +140,7 @@ button:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
     </section>
 
     <section class="speedctl off" id="speedctl" aria-label="Top speed">
-      <div class="val"><b id="spv">40%</b><span id="spk">1.9 km/h</span></div>
+      <div class="val"><b id="spv">40%</b><span id="spk">of board range</span></div>
       <div class="track" id="track" role="slider" aria-valuemin="10" aria-valuemax="100" aria-valuenow="40" aria-label="Top speed, locked">
         <div class="fill" id="fill"></div><div class="thumb ball" id="thumb"></div>
       </div>
@@ -163,7 +163,7 @@ button:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const WHEEL_M = 0.52, CAP_RPM = 150;           // 6.5" wheel circumference, wheel firmware N_MOT_MAX
+const WHEEL_M = Math.PI * 0.254;                 // nominal circumference of the selected 10-inch tyre
 const V_EMPTY = 33, V_FULL = 42;                // 10S pack, for the battery bar
 const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ballpit;
 
@@ -192,7 +192,24 @@ function haptic(kind) { if (native) native.postMessage({type: 'haptic', kind}); 
 let seq = 1, st = {me: 0, drv: 0, arm: 0, fw: 0, max: 40, spd: 0, str: 0, note: '', fb: -1};
 let stick = null;                 // {id, ox, oy, x, y}
 let turn = {id: null, dir: 0};
-const canDrive = () => link.up && st.me && !st.fw;
+let windowFocused = document.hasFocus(), foreground = windowFocused && !document.hidden, statusReceivedAt = -Infinity;
+const freshnessMs = 250;
+const canDrive = () => foreground && !document.hidden && link.up && st.me && !st.fw && /^[0-9a-f]{16}$/.test(st.key || '');
+
+// STOP cancels the gesture immediately. Keep its captured finger until a real release.
+let contact = null;
+function beginContact(e) {
+  if (!canDrive() || contact) return false;
+  e.currentTarget.setPointerCapture(e.pointerId);
+  contact = {id: e.pointerId, element: e.currentTarget};
+  return true;
+}
+function endContact(e) {
+  if (contact?.id !== e.pointerId || contact.element !== e.currentTarget) return;
+  contact = null;
+  releaseAll();
+  sampleControls();
+}
 
 // ---------- stick ----------
 const zone = $('zone'), ring = $('ring'), knob = $('knob');
@@ -210,11 +227,11 @@ function place(ox, oy, x, y) {
 function rest() { stick = null; zone.classList.add('idle'); const [x, y] = restPos(); place(x, y, 0, 0); render(); }
 function local(e) { const b = zone.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; }
 zone.addEventListener('pointerdown', e => {
-  if (!canDrive() || stick) return;
+  if (!beginContact(e)) return;
   const r = sizes(); let [ox, oy] = local(e);
   ox = Math.min(Math.max(ox, r), zone.clientWidth - r); oy = Math.min(Math.max(oy, r), zone.clientHeight - r);
   stick = {id: e.pointerId, ox, oy, x: 0, y: 0};
-  zone.setPointerCapture(e.pointerId); zone.classList.remove('idle'); move(e); haptic('tick'); render();
+  zone.classList.remove('idle'); move(e); haptic('tick'); render();
 });
 function move(e) {
   if (!stick || e.pointerId !== stick.id) return;
@@ -224,18 +241,16 @@ function move(e) {
   stick.x = x; stick.y = y; place(stick.ox, stick.oy, x, y);
 }
 zone.addEventListener('pointermove', move);
-['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => zone.addEventListener(t, e => { if (stick && e.pointerId === stick.id) rest(); }));
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => zone.addEventListener(t, endContact));
 
 // ---------- turn buttons ----------
 [['tl', -1], ['tr', 1]].forEach(([id, dir]) => {
   const b = $(id);
   b.addEventListener('pointerdown', e => {
-    if (!canDrive()) return;
-    turn = {id: e.pointerId, dir}; b.setPointerCapture(e.pointerId); b.classList.add('on'); haptic('tick');
+    if (!beginContact(e)) return;
+    turn = {id: e.pointerId, dir}; b.classList.add('on'); haptic('tick');
   });
-  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => b.addEventListener(t, e => {
-    if (e.pointerId === turn.id) { turn = {id: null, dir: 0}; b.classList.remove('on'); }
-  }));
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => b.addEventListener(t, endContact));
 });
 
 // ---------- buttons ----------
@@ -297,15 +312,24 @@ function drawSpeed(v) {
   if (vertical()) { $('fill').style.cssText = 'height:' + (f * 100) + '%'; $('thumb').style.cssText = 'bottom:' + (f * 100) + '%;left:50%'; }
   else { $('fill').style.cssText = 'width:' + (f * 100) + '%'; $('thumb').style.cssText = 'left:' + (f * 100) + '%;top:50%'; }
   $('spv').textContent = v + '%';
-  $('spk').textContent = (v / 100 * CAP_RPM * WHEEL_M * 60 / 1000).toFixed(1) + ' km/h';
   track.setAttribute('aria-valuenow', v);
 }
 $('link').onclick = () => { if (native) native.postMessage({type: 'linkMenu'}); };  // app shows its own picker
 document.querySelectorAll('#linkMenu .pill').forEach(b => b.onclick = () => link.choose(b.dataset.mode));
 
 document.addEventListener('contextmenu', e => e.preventDefault());
-document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseAll(); link.send(seq++ + ' 0 0'); } });
-window.addEventListener('blur', releaseAll);
+function suspendControls() {
+  if (foreground && link.up && st.me) link.send('stop');
+  foreground = false;
+  st.key = '';
+  releaseAll();
+}
+function resumeControls() { foreground = windowFocused && !document.hidden; }
+document.addEventListener('visibilitychange', () => document.hidden ? suspendControls() : resumeControls());
+window.addEventListener('blur', () => { windowFocused = false; suspendControls(); });
+window.addEventListener('focus', () => { windowFocused = true; resumeControls(); });
+window.addEventListener('pagehide', suspendControls);
+window.addEventListener('pageshow', resumeControls);
 window.addEventListener('resize', () => { if (!stick) rest(); drawSpeed(localMax ?? st.max ?? 40); });
 
 // ---------- send loop: 20 Hz while driving ----------
@@ -316,14 +340,29 @@ function request() {
   const spd = -dz(stick.y), str = dz(stick.x) * (1 - 0.5 * Math.abs(spd));
   return [Math.round(spd * 100), Math.round(str * 100)];
 }
-setInterval(() => { if (canDrive() && !document.hidden) { const [s, t] = request(); link.send(seq++ + ' ' + s + ' ' + t); } }, 50);
+function feedbackFresh() { return link.up && st.fb >= 0 && st.fb + performance.now() - statusReceivedAt < freshnessMs; }
+function sampleControls() {
+  if (st.key && performance.now() - statusReceivedAt >= freshnessMs) {
+    st.key = '';
+    render();
+  }
+  if (!canDrive()) return;
+  if (contact && !contact.element.hasPointerCapture(contact.id)) {
+    contact = null;
+    releaseAll();
+  }
+  const [speed, steer] = request();
+  const kind = contact ? 'd' : 'r';
+  link.send([kind, st.key, seq++, speed, steer].join(' '));
+}
+setInterval(sampleControls, 50);
 
 // ---------- render ----------
-let toastTimer;
+let toastTimer, feedbackExpiry;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2500); }
 function onLink(up, mode) {
-  link.up = up; link.mode = mode || link.mode; seq = 1;
-  if (!up) releaseAll();
+  link.up = up; link.mode = mode || link.mode; st.key = '';
+  if (!up) { statusReceivedAt = -Infinity; releaseAll(); }
   const name = link.mode === 'ble' ? 'Bluetooth' : 'Wi-Fi';
   $('link').className = 'link ' + (up ? 'ok' : 'bad');
   $('linkText').textContent = up ? name : 'Offline';
@@ -340,15 +379,19 @@ function onStatus(s) {
   const wasMe = st.me, prevNote = st.note;
   if (s.ms !== undefined) clockOffset = s.ms - performance.now();
   st = s;
+  statusReceivedAt = performance.now();
+  clearTimeout(feedbackExpiry);
+  if (s.fb >= 0 && s.fb < freshnessMs) feedbackExpiry = setTimeout(render, freshnessMs - s.fb);
+  if (!foreground || document.hidden) st.key = '';
   if (wasMe !== s.me || s.fw) releaseAll();
-  if (s.note && s.note !== prevNote) toast(s.note);
+  if (s.note && s.note !== prevNote && s.note !== 'Freewheel on') toast(s.note);
   render();
 }
 function render() {
   const drive = link.up && st.me, fw = !!st.fw;
   $('who').textContent = !link.up ? '' : st.me ? 'You drive' : st.drv ? 'Watching' : 'Nobody drives';
-  const rpm = st.fb >= 0 ? (Math.abs(st.l) + Math.abs(st.r)) / 2 : 0;
-  $('kmh').textContent = (rpm * WHEEL_M * 60 / 1000).toFixed(1);
+  const rpm = (Math.abs(st.l) + Math.abs(st.r)) / 2;
+  $('kmh').textContent = feedbackFresh() ? (rpm * WHEEL_M * 60 / 1000).toFixed(1) : '—';
   if (st.fb >= 0 && st.fb < 2000) {
     const v = st.bat / 100, pct = Math.max(0, Math.min(1, (v - V_EMPTY) / (V_FULL - V_EMPTY)));
     $('volt').textContent = v.toFixed(1) + ' V';
@@ -357,7 +400,11 @@ function render() {
   } else { $('volt').textContent = 'no board'; $('cell').style.width = 0; }
   $('fw').hidden = !drive; $('fx').hidden = !drive;
   $('fx').textContent = 'Lights: ' + (EFFECTS[st.fx] || EFFECTS[0]); $('fw').classList.toggle('on', fw); $('fw').setAttribute('aria-pressed', fw);
-  $('fw').textContent = fw ? 'Freewheel on' : 'Freewheel';
+  const released = st.fw === 2 && feedbackFresh();
+  const fwLabel = released ? 'Freewheel on' : 'Freewheel requested';
+  $('fw').textContent = fw ? fwLabel : 'Freewheel';
+  $('fwTitle').textContent = fwLabel;
+  $('fwDetail').textContent = released ? 'The wheel board has released speed control.' : 'Waiting for the wheel board to confirm brake release.';
   $('fwCover').classList.toggle('show', drive && fw);
   $('watchCover').classList.toggle('show', link.up && !st.me);
   $('watchTitle').textContent = st.drv ? 'Someone else is driving' : 'Nobody is driving';
@@ -366,8 +413,8 @@ function render() {
   sctl.classList.toggle('off', !drive);
   if (!drive && speedOpen) { speedOpen = false; sctl.classList.remove('open'); }
   if (dragging === null) { if (localMax !== null && localMax === st.max) localMax = null; drawSpeed(localMax ?? st.max ?? 40); }
-  $('hint').textContent = !drive || fw ? '' : !st.arm && (st.spd || st.str || stick || turn.dir) ? 'Let go, then drive'
-    : stick ? 'Top speed ' + (st.max / 100 * CAP_RPM * WHEEL_M * 60 / 1000).toFixed(1) + ' km/h' : 'Put your thumb here and drag';
+  $('hint').textContent = !drive || fw ? '' : !st.key ? 'Waiting for drive permission' : !st.arm && (st.spd || st.str || stick || turn.dir) ? 'Let go, then drive'
+    : stick ? 'Drive limit ' + st.max + '%' : 'Put your thumb here and drag';
 }
 
 

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="680" height="406" viewBox="0 0 680 406" role="img" aria-labelledby="title description">
 <title id="title">Who talks to the wheel board</title>
-<desc id="description">At milestones 2 to 4 the laptop uses hotspot Wi-Fi to reach the ESP32, which commands the wheel board. With milestone 5 fitted, the ESP32 sends requests only to the Raspberry Pi. One selected sensor type feeds Nav2 checks on the Pi. The Pi alone sends accepted commands to the wheel board over UART. Later phone, handheld and navigator requests use the same permission checks.</desc>
+<desc id="description">At milestones 2 to 4 the iPhone uses hotspot Wi-Fi or paired Bluetooth to reach the ESP32, which commands the wheel board. With milestone 5 fitted, the ESP32 sends requests only to the Raspberry Pi. One selected sensor type feeds Nav2 checks on the Pi. The Pi alone sends accepted commands to the wheel board over UART. Later phone, handheld and navigator requests use the same permission checks.</desc>
 <defs>
 <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#176854" stroke-width="1.7" stroke-linejoin="round"/></marker>
 <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#a83c36" stroke-width="1.7" stroke-linejoin="round"/></marker>
@@ -9,9 +9,9 @@
 <g font-family="Inter, Arial, Helvetica, sans-serif">
 <rect x="0" y="0" width="680" height="406" rx="0" fill="#fbfaf4" stroke="none" />
 <text x="22" y="34" font-size="24" fill="#193934" font-weight="730" text-anchor="start">Required build</text>
-<text x="22" y="59" font-size="17" fill="#47625d" font-weight="400" text-anchor="start">Milestone 2 proves the path. Milestone 3 adds firmware limits.</text>
+<text x="22" y="59" font-size="17" fill="#47625d" font-weight="400" text-anchor="start">Milestone 2 connects the iPhone and wheels. Milestone 3 adds firmware limits.</text>
 <rect x="22" y="82" width="150" height="71" rx="10" fill="#fff" stroke="#93aaa0" stroke-width="2"/>
-<text x="97" y="113" font-size="21" fill="#193934" font-weight="700" text-anchor="middle">Laptop</text>
+<text x="97" y="113" font-size="21" fill="#193934" font-weight="700" text-anchor="middle">iPhone</text>
 <text x="97" y="136" font-size="16" fill="#47625d" font-weight="400" text-anchor="middle">Team operator</text>
 <rect x="257" y="82" width="150" height="71" rx="10" fill="#fff" stroke="#93aaa0" stroke-width="2"/>
 <text x="332" y="113" font-size="21" fill="#193934" font-weight="700" text-anchor="middle">ESP32</text>
@@ -19,7 +19,7 @@
 <rect x="497" y="82" width="161" height="71" rx="10" fill="#dfede5" stroke="#176854" stroke-width="2"/>
 <text x="577.5" y="113" font-size="21" fill="#193934" font-weight="700" text-anchor="middle">Wheel board</text>
 <text x="577.5" y="136" font-size="16" fill="#47625d" font-weight="400" text-anchor="middle">Drives both hubs</text>
-<text x="213" y="104" font-size="14" fill="#47625d" font-weight="400" text-anchor="middle">hotspot</text>
+<text x="213" y="104" font-size="14" fill="#47625d" font-weight="400" text-anchor="middle">Wi-Fi / BLE</text>
 <path d="M177 117H247" stroke="#176854" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
 <text x="452" y="104" font-size="14" fill="#47625d" font-weight="400" text-anchor="middle">direct</text>
 <path d="M413 117H487" stroke="#176854" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
@@ -28,7 +28,7 @@
 <text x="22" y="238" font-size="17" fill="#47625d" font-weight="400" text-anchor="start">The Raspberry Pi can deny any request. Only the Pi owns the motor UART.</text>
 <rect x="22" y="259" width="150" height="70" rx="10" fill="#fff" stroke="#93aaa0" stroke-width="2"/>
 <text x="97" y="290" font-size="21" fill="#193934" font-weight="700" text-anchor="middle">ESP32</text>
-<text x="97" y="313" font-size="16" fill="#47625d" font-weight="400" text-anchor="middle">Laptop input</text>
+<text x="97" y="313" font-size="16" fill="#47625d" font-weight="400" text-anchor="middle">iPhone input</text>
 <rect x="236" y="259" width="200" height="70" rx="10" fill="#dfede5" stroke="#176854" stroke-width="2"/>
 <text x="336" y="290" font-size="21" fill="#193934" font-weight="700" text-anchor="middle">Raspberry Pi 5</text>
 <text x="336" y="313" font-size="16" fill="#47625d" font-weight="400" text-anchor="middle">Check each move</text>

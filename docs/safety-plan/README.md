@@ -2,34 +2,38 @@
 
 One teammate stays beside the pit whenever it is in use. The required build is a slow, manually driven ball pit. Obstacle assistance, phone controls and autonomous pickups are optional.
 
-![A driver or navigator requests motion. Onboard checks grant permission. The wheel firmware limits speed and expires stale input. Either physical stop cuts drive power independently.](figures/motion-overview.svg)
+![A teammate stays beside the pit. The onboard controller checks for fresh input. The wheel firmware limits speed and turning, handles normal braking, and hard-brakes if serial commands cease. Either physical stop cuts drive power independently.](figures/motion-overview.svg)
 
 <img src="figures/vehicle-concept.jpg" width="520" alt="Concept drawing seen from the front and side. One padded step leads through the open short end. Netting covers the sides, back and roof. The rear drive wheel has a guard, and a red stop button is beside the entrance.">
 
-The team found the **1 × 2 m metal platform** and ordered the **Pi 5 (4 GB), one C1 lidar and eight sonars**. The second red stop goes at the rear. The final wheel mounts, sensor coverage and loaded stopping distance still need testing.
+The base is a carpeted **1 × 2 m Mott Praktikus Light Nr. 11003**. The deck with its panel weighs **34 kg**. The two rear drives are **10-inch Cool&Fun pneumatic hub wheels** (Ø254 mm, 35 psi). The team ordered the **Pi 5 (4 GB), one C1 lidar and eight sonars**. The second red stop goes at the rear. Wheel loads, sensor coverage and loaded stopping distance remain unverified. [Hardware and axle placement](../codex-initial-plan/platform-and-wheels.md)
 
-[Build milestones](#build-milestones) · [Control system](#who-can-command-the-wheels) · [Phone mockup](#what-the-driver-sees) · [Sensor placement and vehicle tests](stopping-and-tests.md)
+**Motion limits.** Up to **2.5 km/h forward**, **0.5 km/h backward** where reverse is enabled, and **3.8°/s when turning**. The drive wheels gain at most **5 RPM/s**. A normal stop eases up to **0.40 m/s²** of braking. The motor board uses a **0.60 m/s²** powered stop for an urgent obstacle request or about **0.8 s without a valid motor command**. It can finish braking even if the radio or UART stays silent. Either red button still cuts drive power independently. [Stopping distances and brake profiles](stopping-and-tests.md#powered-braking)
+
+[Build milestones](#build-milestones) · [Control system](#who-can-command-the-wheels) · [Phone mockup](#what-the-driver-sees) · [Sensor placement and optional vehicle checks](stopping-and-tests.md)
 
 ## Build milestones
 
+**Required** describes what gets built. Every team-run test or demonstration is optional, including in required milestones. Software development and delivery proceed even if the team runs none.
+
 | Milestone | Commitment | What the team gets |
 |---|---|---|
-| **2 · Wheel proof** | **Required** | **Kitty** uses a laptop, Wi-Fi hotspot and ESP32 to show that the salvaged hoverboard firmware drives the wheels. Wheels raised. The prototype implementation is Kitty’s choice. |
-| **3 · Firmware limits** | **Required** | Keep the milestone 2 setup. The hoverboard motor-board firmware enforces very low speed, limits the acceleration ramp and stops commanding drive when its keepalive expires. |
-| **4 · Rolling platform** | **Required** | Mount the two fixed drive wheels and two front swivel casters. Drive the real platform under supervision, first empty on a closed floor, then with secured ballast. Test the front and rear physical stops. |
+| **2 · Wheel proof** | **Required** | **Kitty’s** prototype drove the raised wheels from an iPhone over the ESP32 hotspot. The app also supports paired Bluetooth. [Recorded bench setup](../milestone-2/notes/2026-12-07-wheel-bench.md) |
+| **3 · Firmware limits** | **Required** | The ESP32 stops sending serial commands when either iPhone input or wheel feedback expires. The motor board limits forward speed, reverse speed and turning. It brakes both wheels to zero locally when its serial timer expires. [Optional raised-wheel checks](../milestone-3/wheel-limits-and-timeout.md#what-to-record-on-the-raised-wheel-rig) |
+| **4 · Rolling platform** | **Required** | Mount the two fixed drive wheels and two front swivel casters for supervised manual driving. Optional closed-floor trials cover the empty and ballasted platform and both physical stops. |
 | **5 · Driver assistance (ADAS)** | Optional | Advanced driver assistance lets the Pi veto an ESP32 request. Nav2 checks obstacles using **one type of sensor, either sonar or lidar**. Only the Pi connects to the wheel board over UART, its serial link. |
-| **6 · Ball pit body** | **Required** | **M4, the construction lead,** designs the enclosure, padded front step and wheel guards on the platform. Give M4 the mounting clearances and sightlines before fixing the net or panels. [Placement sketch](stopping-and-tests.md#where-the-sensors-need-to-see) |
-| **7 · More sensing** | Optional | Add the remaining lidar and sonar units selected for driver assistance. Retest the blind spots with the finished body and all sensors running. |
+| **6 · Ball pit body** | **Required** | **M4, the construction lead,** designs the enclosure, padded front step and wheel guards on the platform. Reserve mounting space, clear sightlines and protected cable routes before fixing the net or panels. [Placement sketch](stopping-and-tests.md#where-the-sensors-need-to-see) |
+| **7 · Sensor installation** | Optional | Mount and wire all remaining sensors, including the front entrance sensor and the lidar and sonar units selected for driver assistance. Optional checks cover the boarding hold and blind spots during turns with all sensors running. |
 | **8 · Website and app** | Optional | Add guest and supervisor controls using the same driving rules. The mobile website covers guest use. The app can share its UI and add supported local functions. |
-| **9 · Intention lights** | Optional | Show the vehicle’s current permission, objective or reason for being held. |
+| **9 · Intention lights** | Optional | Keep the 40C3 state colour visible. Blink the turning side amber and the rear pale white for any permitted reverse travel. [Signal layout](stopping-and-tests.md#exterior-light-signals) |
 | **10 · Wireless remote** | Optional | A dedicated handheld connects over **Bluetooth to the Raspberry Pi**. It requests manual movement with supervisor-level driving authority and the same onboard stop checks. |
 | **11 · Autonomous trips** | Optional | Nav2 drives to queued map destinations while supervised. Manual takeover, entrance holds, obstacle checks and physical stops still take priority. |
 
 ## Who can command the wheels
 
-![Two system diagrams. Initially the laptop reaches the ESP32 over hotspot Wi-Fi, and the ESP32 drives the board directly. With milestone 5 fitted, the ESP32 sends requests only to the Raspberry Pi. The Pi checks the selected sensors and is the sole UART sender to the motor board.](figures/command-paths.svg)
+![Two system diagrams. Initially the iPhone reaches the ESP32 over hotspot Wi-Fi or paired Bluetooth, and the ESP32 drives the board directly. With milestone 5 fitted, the ESP32 sends requests only to the Raspberry Pi. The Pi checks the selected sensors and is the sole UART sender to the motor board.](figures/command-paths.svg)
 
-The early laptop operator is present and watches the whole platform, including the rear corners during a turn. In the assisted build, losing the Pi, a required sensor or its obstacle check stops driving. Restoring a connection or clearing an obstacle requires a fresh manual press. The team can still steer around a blocked route if the planner is down and the independent obstacle checks work.
+The early iPhone operator is present and watches the whole platform, including the rear corners during a turn. In the assisted build, losing the Pi, a required sensor or its obstacle check stops driving. Restoring a connection or clearing an obstacle requires a fresh manual press. The team can still steer around a blocked route if the planner is down and the independent obstacle checks work.
 
 The Bluetooth handheld needs a Pi in the command path even if the team skips milestone 5. Autonomous trips also need a usable map position. A sonar-only milestone 5 can demonstrate a manual veto before the pit can locate itself in the hall.
 
@@ -37,7 +41,7 @@ The Bluetooth handheld needs a Pi in the command path even if the team skips mil
 
 ![Two example phones. Teal Fox sees “Obstacle blocks left turn.” The same reason appears beside Teal Fox in the supervisor’s user list. Both screens retain a red octagonal Stop.](figures/driver-and-supervisor.svg)
 
-**Hold Forward to go straight, or hold one turn button to pivot.** Stop stays tappable even with another finger down. It cancels the command and applies that person’s brake. Each connected supervisor sees an obstacle refusal beside the correct guest. The example is in English. The interface also supports German.
+**Hold Forward to go straight, or hold one turn button to pivot.** Stop stays tappable even with another finger down. Any signed-in supervisor or unblocked guest can Stop even with an old driving ping or while someone else is steering. It cancels movement and applies the pressing person’s brake. Each connected supervisor sees an obstacle refusal beside the correct guest. The example is in English. The interface also supports German.
 
 Guest steering needs a phone location within **20 m** and at most **60 seconds** old. The check uses the pit’s last known position regardless of age and can pass through a booth wall. The attending supervisor watches the actual path. The current driver has a **2-second** reservation. Manual input preserves queued stops and pauses waypoint driving and new waypoint requests for **10 seconds**. A healthy supervisor round trip to the vehicle is required throughout web driving and autonomous operation.
 
@@ -45,7 +49,7 @@ Guest steering needs a phone location within **20 m** and at most **60 seconds**
 
 - Can the teammate walking alongside reach a physical stop from either end?
 - Where would a shoe disappear behind the finished guards during a turn?
-- Which failure should we demonstrate first on the ballasted platform?
+- Which failure would you most want to understand on the ballasted platform?
 
 [What stops the pit and how to test it](stopping-and-tests.md) · [Detailed project concept](../codex-initial-plan/concepts_brief.md)
 
