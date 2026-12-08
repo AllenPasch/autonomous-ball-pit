@@ -1,6 +1,6 @@
 # Milestone 5 — Sonar assistance for manual driving
 
-**Author** Ball pit build team · **Status** Goals approved, technical plan in review · **Date** 8 December 2026
+**Author** Ball pit build team · **Status** Goals and technical plan approved, alternatives in review · **Date** 8 December 2026
 
 ## Overview
 
@@ -92,3 +92,29 @@ Put the Pi process, Nav2 configuration and launch in `pi/`, and the configurable
 **Design experiment, 8 December.** Nav2 1.3.14 preserved each request timestamp in the 4 GB container. Using the existing codec and a temporary bridge, the simulated wheel board received a **2.50 km/h** target on a clear path, **1.775 km/h** with a 1 m echo, ordinary neutral on release, and hard braking for a 0.50 m echo. An obstacle appearing after release also escalated braking.
 
 Use a simulated clock and echo pulses to check the reader's trigger spacing, range conversion and timeout. The production integration suite will cover both sonars, pivots, permitted reverse, delayed decisions, recovery after a veto, process restarts and refusal reasons. Freezing the simulated phone and interrupting wheel feedback must each silence the motor UART. An image check will confirm that simulated devices are absent from production. Physical beam coverage, on-vehicle timing and loaded stopping distance remain unmeasured.
+
+## Alternatives Considered
+
+| Alternative | Milestone 5 decision | Why |
+|---|---|---|
+| Put a fixed speed cap in each distance band | Use Nav2 `approach` outside the inner stop zone | A fixed cap is easy to explain but applies equally at both edges of a band. With `approach`, the allowed speed falls as predicted time to contact shrinks. The driver can still ease toward a wall from rest. [Nav2 collision models](https://github.com/ros-navigation/navigation2/blob/1.3.14/nav2_collision_monitor/README.md) |
+| Use `approach` alone | Keep a fixed inner `stop` zone | In the wall test, `approach` still requested 0.875 km/h with only 0.50 m ahead. The inner zone lets one close echo from either sonar trigger hard braking, even when the obstacle first appears there. |
+| Send ordinary neutral for an obstacle, or fall silent | Send the dedicated hard-stop frame while the link is healthy | Neutral selects the gentler braking used when the driver lets go. Silence leaves the motor board waiting about 0.8 s after the last valid frame. The dedicated command starts hard braking as soon as the board processes it. [Wheel braking commands](../milestone-3/wheel-limits-and-timeout.md#motor-uart-commands) |
+| Resume a held movement when the stop zone clears | Require a fresh press after an obstacle stop. | In Docker, Nav2 accepted the held Forward request as soon as the zone cleared. The Pi cancels that manual press so a briefly clear reading cannot restart it. A slowdown can continue on the same press. [Driving and braking tests](#goals) |
+| Keep the ESP32 connected directly to the wheels for manual fallback | Keep direct drive as the separate milestones 2–4 installation | That wiring works for basic manual control. In the assisted build it would give a command a path around a Pi refusal. The ESP32 relays the driver's request and only the Pi writes to the wheels. [Controller choices](../codex-initial-plan/concepts_brief.md#alternatives-weighed) |
+| Fit the C1 lidar first, or fit all sensors together | Start with the two available HC-SR04s | A lidar sees a wider area in one plane. The step and guards can obscure that view. Milestone 7 mounts and wires the lidar and remaining sonars around the finished body. Either an Arduino or an ESP32 can read the front pair through voltage-compatible inputs. [Sensor placement](../safety-plan/stopping-and-tests.md#where-the-sensors-need-to-see) |
+| Refuse every movement that extends outside the two front beams | Defer full coverage to milestone 7 | This would rule out both pivots because a rear corner swings outside the beams. In milestone 5 the supervisor watches those blind spots. Losing a usable reading from either installed sonar still stops all assisted driving. |
+| Mock Nav2 itself or wait for the vehicle hardware | Run real Nav2 in ARM64 Docker with simulated devices | A mock could reproduce our assumptions about how Nav2 responds after a stop. The real monitor exposed its restart behaviour on the laptop, while software work could proceed before the hardware arrived. |
+
+**Returning to autonomous driving (milestone 11).** The fresh press applies only to manual driving. Once **10 seconds have elapsed since the last accepted manual movement**, the pit automatically resumes the next queued waypoint from its current position when there is a safe route and the usual driving permissions hold. Repeats from a cancelled press do not extend that timer. An obstacle encountered during autonomous driving starts no new ten-second wait. [Manual handover and driving permissions](../codex-initial-plan/concepts_brief.md#what-gives-the-wheels-permission-to-move) · [Blocked waypoints](../codex-initial-plan/concepts_brief.md#a-destination-that-stays-in-the-queue-when-the-route-changes)
+
+**Same wall, same held Forward request.** The offline ARM64 test used Nav2 1.3.14, a 2.5 km/h request and a two-second lookahead. Both runs used the same sonar inputs. The second added a 0.75 m inner stop zone. These are commanded speeds. Loaded stopping distance remains unmeasured.
+
+| Wall ahead of the simulated front edge | `approach` alone | `approach` with inner `stop` |
+|---|---:|---:|
+| 2.00 m | 2.500 km/h | 2.500 km/h |
+| 1.00 m | 1.775 km/h | 1.775 km/h |
+| 0.50 m | 0.875 km/h | **0 km/h** |
+| 0.10 m | 0.175 km/h | **0 km/h** |
+
+The original brainstorm keeps MRPT as a fallback if a specific Nav2 integration problem warrants a switch. Stock Nav2 already handled the two sonar inputs and manual requests in Docker without a hall map. [Navigation alternatives](../codex-initial-plan/concepts_brief.md#alternatives-weighed)
