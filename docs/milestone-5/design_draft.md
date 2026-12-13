@@ -1,6 +1,6 @@
 # Milestone 5 — Sonar assistance for manual driving
 
-The team approved the [milestone 5 design](sonar-assisted-manual-driving.md) on 9 December 2026.
+The team approved the [milestone 5 design](sonar-assisted-manual-driving.md) on 9 December 2026 and closed the [EGM design review](sonar-assisted-manual-driving.md#egm-review-decisions) on 13 December 2026.
 
 ## Goals
 
