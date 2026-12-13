@@ -10,7 +10,7 @@ The team approved the [milestone 5 design](sonar-assisted-manual-driving.md) on 
 
 [Control paths, sonar readings and motor commands](sonar-assisted-manual-driving.md#technical-plan) · [Automated verification](sonar-assisted-manual-driving.md#automated-verification)
 
-[Brake selection](sonar-assisted-manual-driving.md#what-the-pi-sends-to-the-wheels) · [Stopping distance budget](sonar-assisted-manual-driving.md#stopping-distance-budget) · [Open joystick decision](sonar-assisted-manual-driving.md#moving-joystick-regression)
+[Brake selection](sonar-assisted-manual-driving.md#what-the-pi-sends-to-the-wheels) · [Stopping distance budget](sonar-assisted-manual-driving.md#stopping-distance-budget) · [Wheel feedback](sonar-assisted-manual-driving.md#confirming-wheel-state) · [Joystick timing and restart](sonar-assisted-manual-driving.md#moving-joystick-regression)
 
 ## Alternatives considered
 
