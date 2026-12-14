@@ -17,7 +17,11 @@ All team-run checks on this page are optional. The software can be built and del
 
 Every valid UART frame resets the motor board’s timer. The direct ESP32 stops transmitting when input or wheel feedback expires. In milestone 5 the Pi may send only brake commands after driver expiry until reported standstill, then goes silent if the driver is still absent. Loss of wheel feedback silences either installation. After both wheel targets and both measured speeds read zero for 0.5 s, it releases speed control if the link is still silent, preserving Freewheel. A faulty sender repeating a valid old Forward command can keep resetting the timer. [Motor-board timeout handler](https://github.com/AllenPasch/hoverboard-firmware-hack-ball-pit/blob/speed-ramp-limits/Src/util.c)
 
-**Freewheel requested** means the phone is waiting for fresh confirmation from both wheel controllers. **Freewheel on** means they have released speed control. A wheel can still creep between Hall sensor pulses. For assisted driving, only an actual authenticated upload attempt requests [update permission](../milestone-5/sonar-assisted-manual-driving.md#freewheel-and-wireless-updates). Two seconds of fresh stationary feedback are required even in Freewheel. Standing still alone never blocks driving. A denied attempt leaves the controls alone. A granted update keeps driving inhibited until the transfer ends and the driver rearms.
+**Freewheel requested** means the phone is waiting for fresh confirmation from both wheel controllers. **Freewheel on** means they have released speed control. A wheel can still creep between Hall sensor pulses.
+
+**After a turn**, the Pi waits for [1.67 seconds of fresh neutral feedback](../milestone-5/sonar-assisted-manual-driving.md#pause-after-a-pivot) before it allows a new press or Freewheel. Both wheels must report zero RPM for the final 0.5 seconds of that wait. Keep checking for hazards while slowing. A pause alone never requests hard braking.
+
+**Wireless updates** require an [actual upload attempt](../milestone-5/sonar-assisted-manual-driving.md#freewheel-and-wireless-updates) and two seconds of fresh standstill evidence, even in Freewheel. A refused movement restarts this interval. Waiting for eligibility or denying an upload leaves driving available. Unused permission expires within 10 seconds of receipt. After a grant, even if the reply is lost, the Pi keeps driving disabled until the relay confirms no update is pending or active and the driver rearms.
 
 ## Powered braking
 
