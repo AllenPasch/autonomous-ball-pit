@@ -6,6 +6,8 @@ The team approved the [milestone 5 design](sonar-assisted-manual-driving.md) on 
 
 **Required on every revision.** Keep [all four Forward speeds and the continuous wall approach](sonar-assisted-manual-driving.md#forward-approach). Decline changes that break either. Use [one Nav2 Collision Monitor](sonar-assisted-manual-driving.md#velocity-polygons) with the [independent obstacle check](sonar-assisted-manual-driving.md#stopping-distance-budget). A sudden hazard still takes priority.
 
+**Turning near walls.** [Use the same monitor to ease into a turn](sonar-assisted-manual-driving.md#turning-near-a-wall). The inner turn zone, gradual slowdown and normal finish have separate jobs. A pause after turning cannot trigger hard braking.
+
 [Scope and automated acceptance checks](sonar-assisted-manual-driving.md#goals)
 
 ## Technical plan
