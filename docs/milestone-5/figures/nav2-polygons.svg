@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="868" viewBox="0 0 1260 868" role="img" aria-labelledby="title description">
+  <title id="title">Nav2 polygons for Forward, pivot and Reverse</title>
+  <desc id="description">Top views of the Milestone 5 test vehicle, front up. Blue shows the approach footprint, amber the normal finish and red the stop zone. All zones end at the rear edge or farther forward. Two sonars are 15 cm behind the padded step. All dimensions in the table are forward extensions from the step.</desc>
+  <defs>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; fill: #182f3e; }
+      .head { font-size: 34px; font-weight: bold; }
+      .sub { font-size: 20px; fill: #496376; }
+      .name { font-size: 25px; font-weight: bold; text-anchor: middle; }
+      .label { font-size: 18px; fill: #364d5d; text-anchor: middle; }
+      .value { font-size: 21px; font-weight: bold; text-anchor: middle; }
+      .key { font-size: 20px; font-weight: bold; }
+      .body { stroke: #0063af; stroke-width: 4; fill: none; }
+      .finish { stroke: #a95a00; stroke-width: 4; stroke-dasharray: 12 5; fill: none; }
+      .stop { stroke: #c62150; stroke-width: 4; stroke-dasharray: 4 4; fill: none; }
+      .small { font-size: 17px; fill: #496376; }
+    </style>
+    <!-- 180 px per metre. Local y=0 is the front lip, axle y=351, rear y=387. -->
+    <g id="platform">
+      <rect x="-108" y="0" width="216" height="387" fill="#e1eff8"/>
+      <rect x="-108" y="0" width="216" height="27" fill="#b9cedb"/>
+      <path d="M-108 0H108 M-108 27H108" stroke="#698697" stroke-width="1.5"/>
+      <g fill="#203948">
+        <rect x="-99" y="328" width="18" height="46" rx="6"/>
+        <rect x="81" y="328" width="18" height="46" rx="6"/>
+      </g>
+      <path d="M-108 351H108" stroke="#47687b" stroke-width="2" stroke-dasharray="7 4"/>
+      <circle cy="351" r="5" fill="#47687b"/>
+      <text class="label" y="341">Drive axle</text>
+      <text class="label" y="379">Rear edge</text>
+      <g fill="#007668" stroke="white" stroke-width="2">
+        <circle cx="-63" cy="27" r="7"/><circle cx="63" cy="27" r="7"/>
+      </g>
+      <text class="label" y="56">Two front sonars</text>
+    </g>
+    <g id="inside">
+      <rect x="-108" width="216" height="387" fill="#c62150" opacity=".065"/>
+    </g>
+    <g id="beams" stroke="#007668" stroke-width="1.4" fill="#83d5c7" fill-opacity=".26">
+      <path d="M-63 27L-74 -56M-63 27L-52 -56 M63 27L52 -56M63 27L74 -56"/>
+    </g>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto-start-reverse"><path d="M0 0L6 3L0 6Z" fill="#29485d"/></marker>
+  </defs>
+  <rect width="1260" height="868" rx="20" fill="#fafcfe"/>
+  <text x="36" y="48" class="head">Where the three Nav2 polygons reach</text>
+  <text x="36" y="82" class="sub">Milestone 5 test geometry  ·  Top view, front up  ·  Both sonars sit 15 cm behind the padded step.</text>
+  <path d="M35 102H1225 M426 120V629 M834 120V629" stroke="#cedce6" stroke-width="2"/>
+  <g transform="translate(222 224)">
+    <text class="name" y="-81">Forward</text>
+    <use href="#platform"/>
+    <rect x="-108" y="-17.1" width="216" height="44.1" fill="#ffce76" fill-opacity=".4"/>
+    <rect x="-108" y="-10.8" width="216" height="37.8" fill="#e65d7a" fill-opacity=".25"/>
+    <rect class="body" x="-108" width="216" height="387"/>
+    <rect class="finish" x="-108" y="-17.1" width="216" height="44.1"/>
+    <rect class="stop" x="-108" y="-10.8" width="216" height="37.8"/>
+    <use href="#beams"/>
+    <path d="M0 202V127" stroke="#29485d" stroke-width="6" marker-end="url(#arrow)"/>
+    <text class="label" y="247">Straight ahead</text>
+    <path d="M-108 0H-137V78" fill="none" stroke="#39586c" stroke-width="1.6"/>
+    <text class="small" x="-169" y="100">0 cm</text>
+    <text class="small" x="-169" y="122">Step</text>
+  </g>
+  <g transform="translate(630 224)">
+    <text class="name" y="-81">Left or right pivot</text>
+    <use href="#platform"/>
+    <rect x="-108" y="-27.9" width="216" height="54.9" fill="#ffce76" fill-opacity=".4"/>
+    <rect x="-108" y="-18" width="216" height="18" fill="#e65d7a" fill-opacity=".25"/>
+    <use href="#inside"/>
+    <rect class="body" x="-108" y="-27" width="216" height="414"/>
+    <rect class="finish" x="-108" y="-27.9" width="216" height="54.9"/>
+    <rect class="stop" x="-108" y="-18" width="216" height="405"/>
+    <use href="#beams"/>
+    <path d="M-60 157Q0 122 60 157" stroke="#29485d" fill="none" stroke-width="5" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+    <text class="label" y="208">Shared stop area</text>
+    <text class="label" y="236">for either turn</text>
+  </g>
+  <g transform="translate(1038 224)">
+    <text class="name" y="-81">Reverse</text>
+    <use href="#platform"/>
+    <use href="#inside"/>
+    <rect class="body" x="-108" width="216" height="387"/>
+    <rect class="finish" x="-108" width="216" height="387"/>
+    <rect class="stop" x="-108" width="216" height="387"/>
+    <use href="#beams"/>
+    <path d="M0 108V180" stroke="#29485d" stroke-width="6" marker-end="url(#arrow)"/>
+    <text class="label" y="236">All three outlines</text>
+    <text class="label" y="264">coincide here</text>
+  </g>
+  <rect x="28" y="645" width="1204" height="154" rx="10" fill="#eaf1f6"/>
+  <text x="49" y="674" class="small">Beyond the step</text>
+  <g class="value"><text x="547" y="674">Forward</text><text x="797" y="674">Pivot</text><text x="1063" y="674">Reverse</text></g>
+  <path d="M48 686H1212" stroke="#c3d6e1"/>
+  <path d="M49 707h49" class="body"/><text x="111" y="715" class="key">Body · approach</text>
+  <path d="M49 742h49" class="finish"/><text x="111" y="750" class="key">Finish · normal stop</text>
+  <path d="M49 777h49" class="stop"/><text x="111" y="785" class="key">InnerStop · obstacle stop</text>
+  <g class="value">
+    <text x="547" y="715">0 cm</text><text x="797" y="715">15 cm</text><text x="1063" y="715">0 cm</text>
+    <text x="547" y="750">9.5 cm</text><text x="797" y="750">15.5 cm</text><text x="1063" y="750">0 cm</text>
+    <text x="547" y="785">6 cm</text><text x="797" y="785">10 cm</text><text x="1063" y="785">0 cm</text>
+  </g>
+  <text x="36" y="838" class="sub">No zone extends behind the deck. The Pi checks speed and clearance separately.</text>
+</svg>
