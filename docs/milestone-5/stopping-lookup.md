@@ -32,32 +32,36 @@ For a 4 m range, a vector of **4,001 rows** with two doubles needs about **63 Ki
 - A speed above the row limit fails the check. Apply the [braking and cancellation rules](sonar-assisted-manual-driving.md#what-the-pi-sends-to-the-wheels) to the affected path. Reject an unsafe start. For an immediate hazard on an active path, send hard zero. If normal braking has already become insufficient, the hard stopping model distinguishes residual clearance from possible contact. Insufficient hard stopping room must never suppress braking. Never increase a Nav2 command, synthesize a lower nonzero command or disregard a relevant stop.
 - **On release**, submit ordinary neutral on a clear path. Keep the previous path under the same lookup as the wheels slow. Recheck new echoes through standstill, including the pivot pause. Never index solely by the new zero request. A stationary-zone return outside the remaining path cannot escalate the brake.
 - **On [wheel feedback expiry](sonar-assisted-manual-driving.md#wheel-feedback-expiry-and-recovery)**, keep the same check active during normal braking. Retain the last credible motion bound, including any previously sent target still attainable. Stale data cannot shrink the bound or prove standstill. A gap alone supplies no obstacle evidence. A new immediate hazard in that path still takes priority.
-- A fixed inner hit can still dominate the lookup. In the example below, even the maximum pivot rate needs only 93 mm in the model. The fixed 100 mm front turn zone therefore acts first. A finer lookup alone cannot make slow turns possible inside that zone.
+- A fixed inner hit can still dominate the lookup. In the example below, even the maximum pivot rate needs only 91 mm in the model. The fixed 100 mm front turn zone therefore acts first. A finer lookup alone cannot make slow turns possible inside that zone.
 
 ## Worked simulation
 
-A design experiment swept 1,000 nonzero demand levels per axis through the [5 ms limiter](../../pi/test/wall_wheels.c) with a 1 m track and a 2.0402 m corner radius. The Forward runs began at steady speed. The pivot runs held the command for 250 ticks (1.25 s) before braking. The test compared 0, 100 and 260 ms of delay. The **260 ms example** allows two 80 ms poll slots before a revisit, 80 ms for the return and 20 ms to a writer slot. It assumes ideal tracking, a stationary wall, constant commanded speed during the delay and no extra allowance for a person, load, measurement error or scheduling stalls. This profile is for simulation only.
+A design experiment swept 1,000 nonzero demands per axis through the [5 ms limiter](../../pi/test/wall_wheels.c) with a 1 m track and a 2.0402 m corner radius. Forward began at steady speed. Pivots held the command for 250 ticks (1.25 s) before braking. The test compared 0, 100, 245 and 260 ms of delay.
+
+The **245 ms example** allows two 80 ms poll slots before a revisit, 80 ms for the return and 5 ms to the next [Pi write](sonar-assisted-manual-driving.md#motor-command-interval). Only the writer allowance changed. At 2.5 km/h the 15 ms difference is about 10.4 mm of travel. This simulation assumes a stationary wall, constant speed during the delay and ideal tracking. It omits wire time, motor response latency, scheduling stalls, people, load and measurement uncertainty. Include those separately in the [vehicle profile](#calculating-the-samples).
 
 For each trial sum the speed at the start of each interval times 0.005 seconds through rest. With speeds in m/s, yaw in rad/s and a stationary wall, the two example calculations are
 
 ```text
-forward_mm = ceil(1000 × (0.260 × forward_speed + braking_travel))
-pivot_mm   = ceil(1000 × corner_radius × (0.260 × abs(yaw_rate) + braking_angle))
+forward_mm = ceil(1000 × (0.245 × forward_speed + braking_travel))
+pivot_mm   = ceil(1000 × corner_radius × (0.245 × abs(yaw_rate) + braking_angle))
 ```
 
-At full Forward the model gives `ceil(1000 × (0.260 × 2.5 / 3.6 + 0.87346)) = 1055 mm`. The first whole-mm row allowing full demand is 1,056. At full pivot the same calculation gives **93 mm** of corner travel. Beginning that stop after 5 s instead of 1.25 s gave **92 mm**. The different ramp histories illustrate why a single steady-speed stop is insufficient for the vehicle profile.
+At full Forward the model gives `ceil(1000 × (0.245 × 2.5 / 3.6 + 0.87346)) = 1044 mm`. The first whole-mm row allowing full demand is 1,045. At full pivot the same calculation gives **91 mm** of corner travel. Beginning that stop after 5 s instead of 1.25 s gave **90 mm**. The different ramp histories illustrate why a single steady-speed stop is insufficient for the vehicle profile.
 
-| Projected clearance | Forward limit in the 260 ms example | Shared pivot limit |
+| Projected clearance | Forward limit in the 245 ms example | Shared pivot limit |
 |---:|---:|---:|
-| 50 mm | 0.2400 km/h | 2.1432°/s |
-| 100 mm | 0.4400 km/h | 3.8000°/s |
-| 510 mm | 1.5425 km/h | 3.8000°/s |
-| 810 mm | 2.1075 km/h | 3.8000°/s |
-| 1,000 mm | 2.4150 km/h | 3.8000°/s |
+| 50 mm | 0.2450 km/h | 2.1622°/s |
+| 100 mm | 0.4500 km/h | 3.8000°/s |
+| 510 mm | 1.5550 km/h | 3.8000°/s |
+| 810 mm | 2.1225 km/h | 3.8000°/s |
+| 1,000 mm | 2.4325 km/h | 3.8000°/s |
 
 These are lookup values before independent polygons and Nav2 reductions. For example, 1.8 km/h exceeds the 510 mm limit and fits the 810 mm limit. A 50 mm gap remains inside both fixed inner zones.
 
-With the 260 ms example, all twelve fixed Forward cases passed in Nav2 1.5.3. Held Forward stopped normally about 7.3 cm short from full speed and 7.1 cm short from the startup setting. Both turns completed a quarter turn from 20 cm and finished normally from 18 cm. Sudden 80 and 50 cm obstacles still triggered a first-hit veto. The 50 cm case still reached the obstacle. Slower wheel updates, ramp history, sensor error and loaded motion can change the result. The separate 10 ms stress replay remains an open limitation.
+Using these 245 ms thresholds, all twelve fixed Forward cases passed in Nav2 1.5.3. Held Forward stopped normally about 7.3 cm short from full speed and 7.1 cm short from the startup setting. Both turns completed a quarter turn from 20 cm and finished normally from 18 cm. The replay evaluated each simulated command every 5 ms. It used the delay in the lookup only and applied the first-hit veto immediately.
+
+A sudden obstacle at 80 cm left 12.6 cm after immediate hard braking. At 50 cm the model still made contact. From 2.5 km/h, hard braking alone takes about 0.674 m in the model. Adding 245 ms of travel before the brake begins brings that to about **0.845 m**. Slower wheel updates, ramp history, sensor error and loaded motion can change the result. The separate 10 ms stress replay remains an open limitation.
 
 ## Updating the profile
 

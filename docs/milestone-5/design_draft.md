@@ -16,6 +16,8 @@ The team approved the [Milestone 5 design](sonar-assisted-manual-driving.md) on 
 
 [Approved simplifications S1–S5](sonar-assisted-manual-driving.md#approved-simplifications) · [Polygon drawing](figures/nav2-polygons.svg) · [Speed by clearance and recalibration](stopping-lookup.md)
 
+The [Pi motor writer](sonar-assisted-manual-driving.md#motor-command-interval) targets **5 ms** between frames with the corrected wheel receiver. The direct ESP32 stays at **20 ms**. Nav2’s prediction step stays at **0.02 s**.
+
 Nav2 sets the approach speed. At initialization the Pi generates a millimetre-indexed C++ vector of hard-stop thresholds for Forward and both pivots. Check each raw return and motor write through braking. [Wheel feedback expiry](sonar-assisted-manual-driving.md#wheel-feedback-expiry-and-recovery) cancels the press and requests normal braking. Fresh standstill evidence and the usual rearm allow new commands.
 
 [Control paths, sonar readings and motor commands](sonar-assisted-manual-driving.md#technical-plan) · [Automated verification](sonar-assisted-manual-driving.md#automated-verification)
