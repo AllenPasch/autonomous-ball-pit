@@ -1,6 +1,6 @@
 # Milestone 5 — Sonar assistance for manual driving
 
-The team approved the [Milestone 5 design](sonar-assisted-manual-driving.md) on 9 December 2026. The original review closed on 13 December. The [EGM review loop closed at Round 5](sonar-assisted-manual-driving.md#egm-review-decisions) on 14 December with all decisions recorded. Implementation and integrated testing remain ahead.
+The team approved the [Milestone 5 design](sonar-assisted-manual-driving.md) on 9 December 2026. The original review closed on 13 December. The [EGM review loop closed at Round 5](sonar-assisted-manual-driving.md#egm-review-decisions) on 14 December with all decisions recorded. Implementation and integrated testing remain ahead. The [16 December revision](braking.md) adds direct wheel trajectories, fixed braking levels and automatic obstacle braking.
 
 ## Goals
 
@@ -18,7 +18,9 @@ The team approved the [Milestone 5 design](sonar-assisted-manual-driving.md) on 
 
 The [Pi motor writer](sonar-assisted-manual-driving.md#motor-command-interval) targets **5 ms** between frames with the corrected wheel receiver. The direct ESP32 stays at **20 ms**. Nav2’s prediction step stays at **0.02 s**.
 
-Nav2 sets the approach speed. At initialization the Pi generates a millimetre-indexed C++ vector of hard-stop thresholds for Forward and both pivots. Check each raw return and motor write through braking. [Wheel feedback expiry](sonar-assisted-manual-driving.md#wheel-feedback-expiry-and-recovery) cancels the press and requests normal braking. Fresh standstill evidence and the usual rearm allow new commands.
+[One wheel trajectory](braking.md) covers every speed change. A release or loss of permission requests B90. The [watchdog](braking.md#watchdog-choice) keeps the existing emergency capability. B60 is a Milestone 6 candidate. The new firmware and [motor UART extension](braking.md#motor-uart) are part of Milestone 5.
+
+Nav2 sets the approach speed. The Pi builds a millimetre-indexed C++ vector of B90 stopping thresholds for Forward and both pivots. Check each raw return and motor write through braking. On an immediate obstacle, [select the gentlest brake that fits](stopping-lookup.md#choosing-the-brake) and commit to rest. [Wheel feedback expiry](sonar-assisted-manual-driving.md#wheel-feedback-expiry-and-recovery) alone cancels the press and requests B90. Fresh standstill evidence and the usual rearm allow new commands.
 
 [Control paths, sonar readings and motor commands](sonar-assisted-manual-driving.md#technical-plan) · [Automated verification](sonar-assisted-manual-driving.md#automated-verification)
 
