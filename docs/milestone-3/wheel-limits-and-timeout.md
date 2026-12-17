@@ -1,6 +1,6 @@
 # Milestone 3 — Wheel speed, acceleration and loss of control
 
-**Author** Ball pit build team · **Status** Approved · **Date** 7 December 2026
+**Author** Allen Pasch with Codex · **Status** Approved · **Date** 7 December 2026
 
 ## Overview
 
