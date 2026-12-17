@@ -15,6 +15,7 @@ final class BLELink: NSObject {
     private var peripheral: CBPeripheral?
     private var commandChar: CBCharacteristic?
     private var running = false
+    private var queue = BLESendQueue()
     private var readingStatus = false
 
     init(onStatus: @escaping (String) -> Void, onState: @escaping (Bool) -> Void) {
@@ -37,14 +38,20 @@ final class BLELink: NSObject {
         if let p = peripheral { central?.cancelPeripheralConnection(p) }
         peripheral = nil
         commandChar = nil
+        queue = BLESendQueue()
         readingStatus = false
         onState(false)
     }
 
     func send(_ text: String) {
-        guard let p = peripheral, let c = commandChar, let data = text.data(using: .utf8) else { return }
-        if text == "stop" || data.count > p.maximumWriteValueLength(for: .withoutResponse) { p.writeValue(data, for: c, type: .withResponse) }
-        else if p.canSendWriteWithoutResponse { p.writeValue(data, for: c, type: .withoutResponse) }
+        guard commandChar != nil else { return }
+        queue.push(text)
+        sendNext()
+    }
+
+    private func sendNext() {
+        guard let p = peripheral, let c = commandChar else { return }
+        queue.writeNext { p.writeValue(Data($0.utf8), for: c, type: .withResponse) }
     }
 
     private func scan() {
@@ -67,6 +74,7 @@ final class BLELink: NSObject {
     private func lost() {
         peripheral = nil
         commandChar = nil
+        queue = BLESendQueue()
         readingStatus = false
         onState(false)
         Task { @MainActor in
@@ -118,6 +126,19 @@ extension BLELink: CBPeripheralDelegate {
             if let status = chars.first(where: { $0.uuid == Self.status }) {
                 peripheral.readValue(for: status)  // triggers pairing (PIN) on the first connection
                 peripheral.setNotifyValue(true, for: status)
+            }
+        }
+    }
+
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
+        MainActor.assumeIsolated {
+            guard peripheral === self.peripheral, characteristic === self.commandChar else { return }
+            queue.complete(error == nil)
+            if error != nil {
+                central?.cancelPeripheralConnection(peripheral)
+                lost()
+            } else {
+                sendNext()
             }
         }
     }

@@ -8,15 +8,8 @@ constexpr int HOVER_RX_PIN = 16;  // to hoverboard TX (blue)
 constexpr int HOVER_TX_PIN = 17;  // to hoverboard RX (green)
 constexpr uint32_t HOVER_BAUD = 115200;
 
-// Inputs are -1000..1000. The installed motor-board profile sets the RPM ceiling.
-// 100 % on the page = these values times the driver's speed limit.
-constexpr MotionLimits LIMITS = {1000, 500, 1000};  // forward, reverse, steer input ranges
-constexpr uint8_t DEFAULT_MAX_PCT = 40;             // speed limit after boot
-constexpr uint8_t MIN_MAX_PCT = 10;
 // Steps per 20 ms for nonzero requests. Releasing the control sends neutral immediately.
 constexpr Ramp RAMP = {20, 40};
-
-constexpr uint32_t IDLE_MS = 2000;          // updates accepted only after this long at rest
 
 constexpr const char *AP_SSID = "ballpit";
 constexpr const char *HOSTNAME = "ballpit";

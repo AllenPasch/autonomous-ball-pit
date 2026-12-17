@@ -82,7 +82,116 @@ test('only fresh, foreground controls produce ticketed samples on either link', 
       assert.deepEqual(await freewheelLabels(), ['Freewheel requested', 'Freewheel requested']);
       await status('', 1, {fw: 2, fb: 251});
       assert.deepEqual(await freewheelLabels(), ['Freewheel requested', 'Freewheel requested']);
+      const assist = (extra = {}) => status('', 1, {
+        assist: 1, session: 23, ticket: key, block: 0, reason: 'Ready', ...extra,
+      });
+      const snap = async name => {
+        if (process.env.M5_SHOTS) await page.screenshot({path: path.join(process.env.M5_SHOTS, name+'.png')});
+      };
+      await assist({block:5, reason:'Obstacle'});
+      assert.equal(await page.locator('#tl').isDisabled(), true);
+      assert.equal(await page.locator('#tr').isDisabled(), false);
+      assert.match(await page.locator('#hint').textContent(),/Forward/);
+      await snap('obstacle');
+      const b = await page.locator('#zone').boundingBox();
+      const x=b.x+b.width/2, y=b.y+b.height/2;
+      await page.mouse.move(x,y);
+      await page.mouse.down();
+      await page.mouse.move(x,y-75);
+      await page.clock.runFor(60);
+      assert.match((await messages()).at(-1),/^d [a-f0-9]+ \d+ 0 0$/);
+      await assist();
+      await page.mouse.move(x,y+80);
+      await page.clock.runFor(60);
+      assert.match((await messages()).at(-1),/^d [a-f0-9]+ \d+ 0 0$/);
+      await page.mouse.up();
+      await page.mouse.move(x,y);
+      await assist({block:1});
+      await page.mouse.down();
+      await page.mouse.move(x+55,y+95);
+      await page.clock.runFor(60);
+      assert.match((await messages()).at(-1),/^d [a-f0-9]+ \d+ -\d+ 0$/);
+      await page.mouse.move(x,y-90);
+      await assist();
+      await page.clock.runFor(55);
+      assert.match((await messages()).at(-1),/^d [a-f0-9]+ \d+ 0 0$/);
+      await page.mouse.up();
+      await assist();
+      await page.mouse.move(x,y);
+      await page.mouse.down();
+      await page.mouse.move(x+60,y-90);
+      await page.clock.runFor(55);
+      assert.match((await messages()).at(-1),/^d [a-f0-9]+ \d+ [1-9]\d* 0$/);
+      await page.locator('#stop').dispatchEvent('pointerdown');
+      assert.equal((await messages()).at(-1),'stop');
+      await assist({stop:1,arm:0});
+      assert.match(await page.locator('#assistMessage').textContent(),/Stop requested/);
+      await assist({stop:2,arm:0});
+      await page.clock.runFor(55);
+      assert.match((await messages()).at(-1),/^d [a-f0-9]+ \d+ 0 0$/);
+      assert.match(await page.locator('#assistMessage').textContent(),/Drive inhibited/);
+      await snap('stopping');
+      await page.mouse.up();
+      assert.match((await messages()).at(-1),/^r [a-f0-9]+ \d+ 0 0$/);
+      await page.clock.runFor(270);
+      assert.match(await page.locator('#assistMessage').textContent(),/unknown/);
+      assert.doesNotMatch(await page.locator('#hint').textContent(),/Ready/);
+      await snap('unknown');
+      await assist({fw:1,arm:0,released:1});
+      await page.clock.runFor(105);
+      const n = Number((await messages()).at(-1).split(' ')[1]);
+      assert.match((await messages()).at(-1),/^confirm \d+$/);
+      await assist({fw:1,arm:0,released:1,confirm:n+1});
+      assert.deepEqual(await freewheelLabels(),['Freewheel requested','Freewheel requested']);
+      await assist({fw:1,arm:0,released:1,confirm:n});
+      assert.deepEqual(await freewheelLabels(),['Freewheel on','Freewheel on']);
+      await snap('freewheel');
+      await page.clock.runFor(260);
+      assert.deepEqual(await freewheelLabels(),['Freewheel requested','Freewheel requested']);
+      await page.goto(pathToFileURL(path.resolve(__dirname,'fixtures/legacy-index.html')).href);
+      await page.clock.runFor(25);
+      if (native) await page.evaluate(() => window.ballpit.link(true,'ble'));
+      await assist();
+      await page.clock.runFor(300);
+      assert.deepEqual(await messages(),[]);
+      await assist({fw:1, released:1});
+      assert.deepEqual(await freewheelLabels(),['Freewheel requested','Freewheel requested']);
+      await page.locator('#stop').click();
+      assert.deepEqual(await messages(),['stop']);
       await page.close();
     }
   } finally { await browser.close(); }
+});
+
+test('assisted browser requests permission before sending any file data', async () => {
+  const browser = await chromium.launch({executablePath:process.env.CHROME_BIN});
+  try {
+    const page = await browser.newPage({viewport:{width:390,height:700}});
+    const source = require('node:fs').readFileSync(path.resolve(__dirname,'../../web/update.html'),'utf8');
+    const requests = [];
+    let approved = false;
+    await page.route('http://relay/**', route => {
+      const r=route.request();
+      if (r.method()==='GET') return route.fulfill({contentType:'text/html',body:source.replaceAll('@@PROFILE@@','assisted_usb')});
+      requests.push(r);
+      if (r.url().endsWith('/permission?method=browser'))
+        return route.fulfill({status:approved?200:409,body:approved?'a'.repeat(32):'denied'});
+      return route.fulfill({body:'OK, restarting'});
+    });
+    await page.goto('http://relay/update');
+    await page.locator('#f').setInputFiles({name:'firmware.bin',mimeType:'application/octet-stream',buffer:Buffer.from('test firmware')});
+    assert.equal(requests.length,0);
+    await page.locator('#go').click();
+    await page.getByText('Permission unavailable. No file sent.').waitFor();
+    assert.equal(requests.length,1);
+    assert.equal(requests[0].postData(),null);
+    if (process.env.M5_SHOTS) await page.screenshot({path:path.join(process.env.M5_SHOTS,'update.png')});
+    approved=true;
+    await page.locator('#go').click();
+    await page.getByText('OK, restarting').waitFor();
+    assert.equal(requests.length,3);
+    assert.equal(requests[1].postData(),null);
+    assert.match(requests[2].postData(),/test firmware/);
+    assert.equal(requests[2].headers()['x-grant'],'a'.repeat(32));
+  } finally {await browser.close();}
 });

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="680" height="423" viewBox="0 0 680 423" role="img" aria-labelledby="title description">
-<title id="title">Sensor mounting sketch and turning coverage</title>
-<desc id="description">Schematic plan view, front at the top. The entrance zone covers the padded step from inside and outside. A possible lidar mount sits beside the entrance. A left turn sweeps the leading end left and the rear right. A red physical stop is accessible at each end.</desc>
+<title id="title">Milestone 7 sensor mounting and turning coverage</title>
+<desc id="description">Proposed milestone 7 mounts, front at the top. The entrance zone covers the padded step from inside and outside. A possible lidar mount sits beside the entrance. A left turn requires coverage where the leading end swings left and the rear swings right. A red physical stop is accessible at each end.</desc>
 <defs>
 <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#176854" stroke-width="1.7" stroke-linejoin="round"/></marker>
 <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L8 5L1 9" fill="none" stroke="#a83c36" stroke-width="1.7" stroke-linejoin="round"/></marker>
@@ -39,6 +39,6 @@
 <circle cx="315" cy="326" r="7" fill="#a83c36" stroke="none" stroke-width="1"/>
 <text x="331" y="333" font-size="21" fill="#193934" font-weight="720" text-anchor="start">Physical stops</text>
 <text x="309" y="358" font-size="17" fill="#47625d" font-weight="400" text-anchor="start">Reach either button from the floor.</text>
-<text x="22" y="408" font-size="16" fill="#47625d" font-weight="400" text-anchor="start">Mounting positions are provisional. The net, guards and step affect coverage.</text>
+<text x="22" y="408" font-size="16" fill="#47625d" font-weight="400" text-anchor="start">Milestone 7 requires full coverage. The mounts shown are provisional.</text>
 </g>
 </svg>

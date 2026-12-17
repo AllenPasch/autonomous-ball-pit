@@ -1,0 +1,13 @@
+**
+!pi/Dockerfile
+!pi/package.xml
+!pi/CMakeLists.txt
+!pi/include/**
+!pi/src/**
+!pi/test/**
+!pi/config/**
+!pi/launch/**
+!esp32/lib/ballpit/src/**
+!sonar/include/**
+!shared/**
+**/__pycache__/

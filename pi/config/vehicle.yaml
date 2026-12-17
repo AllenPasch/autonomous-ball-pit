@@ -1,0 +1,19 @@
+# Provisional geometry, metres from the drive axle. No allowance inferred from hardware.
+track: 1.0
+tyre: 0.254
+rear: -0.2
+nose: 1.95
+half_width: 0.6
+beam_degrees: 15.0
+arc_step_degrees: 1.0
+prediction: 2.0
+prediction_step: 0.02
+source_timeout: 0.45
+response_s: 0.245
+closing_mps: 0.0
+margin_m: 0.0
+samples: stops.txt
+sensors:
+  - {id: 0, name: left, x: 1.8, y: 0.35, yaw: 0.0}
+  - {id: 1, name: right, x: 1.8, y: -0.35, yaw: 0.0}
+devices: {relay: /dev/relay, sonar: /dev/sonar, motor: /dev/motor}

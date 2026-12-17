@@ -41,11 +41,33 @@ inline bool parseControl(const char *p, ControlSample &s) {
   return true;
 }
 
+class Tickets {
+  struct Ticket { uint64_t id; uint32_t issued; };
+  static constexpr unsigned ticketCount = 1 + (INPUT_TIMEOUT_MS - 1) / STATUS_MS;
+  Ticket tickets_[ticketCount]{};
+  unsigned next_ = 0;
+  uint32_t seq_ = 0;
+ public:
+  void issue(uint64_t id, uint32_t now) {
+    tickets_[next_] = {id, now};
+    next_ = (next_ + 1) % ticketCount;
+  }
+  bool consume(const ControlSample &s, uint32_t now, uint32_t &issued) {
+    if (!s.ticket || s.seq <= seq_) return false;
+    for (const auto &t : tickets_) {
+      if (s.ticket != t.id || now - t.issued >= INPUT_TIMEOUT_MS) continue;
+      seq_ = s.seq;
+      issued = t.issued;
+      return true;
+    }
+    return false;
+  }
+};
+
 class DriveGate {
  public:
   void reset() {
-    for (auto &t : tickets_) t.id = 0;
-    seq_ = 0;
+    tickets_ = {};
     armed_ = neutralDue_ = stopDue_ = hardDue_ = false;
     drive_ = {0, 0};
   }
@@ -67,25 +89,19 @@ class DriveGate {
   bool issue(uint64_t id, uint32_t now) {
     poll(now);
     if (!feedbackLive_ || !id) return false;
-    tickets_[next_] = {id, now};
-    next_ = (next_ + 1) % ticketCount;
+    tickets_.issue(id, now);
     return true;
   }
 
   bool onInput(const ControlSample &s, uint32_t now) {
     poll(now);
-    if (!feedbackLive_ || !s.ticket || s.seq <= seq_) return false;
-    for (const auto &t : tickets_) {
-      if (s.ticket != t.id || now - t.issued >= INPUT_TIMEOUT_MS) continue;
-      seq_ = s.seq;
-      if (!armed_ && s.held) return false;
-      if (!s.held) neutralDue_ = true;
-      armed_ = true;
-      drive_ = s.drive;
-      sampleAt_ = t.issued;
-      return true;
-    }
-    return false;
+    uint32_t issued;
+    if (!feedbackLive_ || !tickets_.consume(s, now, issued) || (!armed_ && s.held)) return false;
+    if (!s.held) neutralDue_ = true;
+    armed_ = true;
+    drive_ = s.drive;
+    sampleAt_ = issued;
+    return true;
   }
 
   void stop(uint32_t now, bool hard = false) {
@@ -114,11 +130,8 @@ class DriveGate {
   bool armed() const { return armed_; }
 
  private:
-  struct Ticket { uint64_t id; uint32_t issued; };
-  static constexpr unsigned ticketCount = 1 + (INPUT_TIMEOUT_MS - 1) / STATUS_MS;
-  Ticket tickets_[ticketCount]{};
-  unsigned next_ = 0;
-  uint32_t seq_ = 0, sampleAt_ = 0, feedbackAt_ = 0;
+  Tickets tickets_;
+  uint32_t sampleAt_ = 0, feedbackAt_ = 0;
   bool feedbackLive_ = false, armed_ = false, neutralDue_ = false, stopDue_ = false, hardDue_ = false;
   Drive drive_{0, 0};
 };

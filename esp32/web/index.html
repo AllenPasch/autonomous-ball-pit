@@ -52,6 +52,11 @@ button:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
 .ring::before{left:50%;top:12%;bottom:12%;width:2px;margin-left:-1px}
 .ring::after{top:50%;left:12%;right:12%;height:2px;margin-top:-1px}
 .knob{position:absolute;width:var(--k);height:var(--k);margin:calc(var(--k)/-2) 0 0 calc(var(--k)/-2);--c:var(--blue);pointer-events:none;z-index:1}
+.axes{position:absolute;right:5%;top:30%;bottom:23%;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none;color:#b8d5ff;font-size:14px;font-weight:600}
+.axes[hidden]{display:none}
+.axes .off,.turn:disabled,.turn[aria-disabled=true]{filter:grayscale(1);opacity:.45}
+.axes .off{text-decoration:line-through}
+#assistMessage{position:absolute;top:6px;left:8px;right:8px;text-align:center;color:var(--yellow);font-weight:600;pointer-events:none;z-index:4;font-size:14px}
 .zone.idle .ring{opacity:.55}
 .hint{position:absolute;left:0;right:0;bottom:14px;text-align:center;color:var(--muted);font-size:15px;pointer-events:none}
 
@@ -115,6 +120,8 @@ button:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
     <section class="zone idle" id="zone" aria-label="Drive stick: drag up to drive, down to reverse, sideways to steer">
       <div class="ring" id="ring"></div>
       <div class="knob ball" id="knob"></div>
+      <div class="axes" id="axes" hidden><span id="fwd">↑ Forward</span><span id="rev">↓ Reverse</span></div>
+      <div role="status" id="assistMessage"></div>
       <div class="hint" id="hint">Put your thumb here and drag</div>
       <div class="cover" id="fwCover">
         <h2 id="fwTitle">Freewheel requested</h2>
@@ -194,12 +201,22 @@ let stick = null;                 // {id, ox, oy, x, y}
 let turn = {id: null, dir: 0};
 let windowFocused = document.hasFocus(), foreground = windowFocused && !document.hidden, statusReceivedAt = -Infinity;
 const freshnessMs = 250;
+let confirmId = 0, pendingRead = 0, sentAt = 0, confirmedUntil = 0, stopPending = false;
+function clearRead() { pendingRead = confirmedUntil = 0; }
+setInterval(() => {
+  if (!st.assist || !st.fw || !link.up || !foreground || document.hidden) return;
+  sentAt = performance.now();
+  pendingRead = ++confirmId;
+  link.send('confirm ' + pendingRead);
+}, 100);
+const available = bit => !st.assist || (st.assist === 1 && feedbackFresh() && st.arm && !(st.block & bit) && !stopPending);
 const canDrive = () => foreground && !document.hidden && link.up && st.me && !st.fw && /^[0-9a-f]{16}$/.test(st.key || '');
 
 // STOP cancels the gesture immediately. Keep its captured finger until a real release.
 let contact = null;
 function beginContact(e) {
-  if (!canDrive() || contact) return false;
+  const bit = e.currentTarget === zone ? 0 : e.currentTarget.id === 'tl' ? 4 : 8;
+  if (!canDrive() || contact || !available(bit) || (!bit && !available(1) && !available(2))) return false;
   e.currentTarget.setPointerCapture(e.pointerId);
   contact = {id: e.pointerId, element: e.currentTarget};
   return true;
@@ -236,8 +253,16 @@ zone.addEventListener('pointerdown', e => {
 function move(e) {
   if (!stick || e.pointerId !== stick.id) return;
   const r = sizes(), [px, py] = local(e);
-  let x = (px - stick.ox) / r, y = (py - stick.oy) / r; const m = Math.hypot(x, y);
+  let x = (px - stick.ox) / r, y = (py - stick.oy) / r;
+  if (st.assist) x = 0;
+  const m = Math.hypot(x, y);
   if (m > 1) { x /= m; y /= m; }
+  if (st.assist) {
+    const input = Math.round(dz(y) * 100);
+    const dir = input < 0 ? 1 : input > 0 ? 2 : 0;
+    if (!available(dir) || (contact.dir && dir !== contact.dir)) { releaseAll(); return; }
+    contact.dir = dir;
+  }
   stick.x = x; stick.y = y; place(stick.ox, stick.oy, x, y);
 }
 zone.addEventListener('pointermove', move);
@@ -255,7 +280,7 @@ zone.addEventListener('pointermove', move);
 
 // ---------- buttons ----------
 function releaseAll() { rest(); turn = {id: null, dir: 0}; $('tl').classList.remove('on'); $('tr').classList.remove('on'); }
-$('stop').addEventListener('pointerdown', () => { releaseAll(); link.send('stop'); haptic('stop'); });
+$('stop').addEventListener('pointerdown', () => { stopPending = !!st.assist; releaseAll(); link.send('stop'); haptic('stop'); });
 $('fw').onclick = () => { releaseAll(); link.send('fw ' + (st.fw ? 0 : 1)); };
 $('fwOff').onclick = () => link.send('fw 0');
 $('claim').onclick = () => link.send('claim');
@@ -321,6 +346,7 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 function suspendControls() {
   if (foreground && link.up && st.me) link.send('stop');
   foreground = false;
+  clearRead();
   st.key = '';
   releaseAll();
 }
@@ -342,6 +368,7 @@ function request() {
 }
 function feedbackFresh() { return link.up && st.fb >= 0 && st.fb + performance.now() - statusReceivedAt < freshnessMs; }
 function sampleControls() {
+  if (st.assist && !feedbackFresh() && (stick || turn.dir)) releaseAll();
   if (st.key && performance.now() - statusReceivedAt >= freshnessMs) {
     st.key = '';
     render();
@@ -362,7 +389,7 @@ let toastTimer, feedbackExpiry;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2500); }
 function onLink(up, mode) {
   link.up = up; link.mode = mode || link.mode; st.key = '';
-  if (!up) { statusReceivedAt = -Infinity; releaseAll(); }
+  if (!up) { clearRead(); stopPending = false; statusReceivedAt = -Infinity; releaseAll(); }
   const name = link.mode === 'ble' ? 'Bluetooth' : 'Wi-Fi';
   $('link').className = 'link ' + (up ? 'ok' : 'bad');
   $('linkText').textContent = up ? name : 'Offline';
@@ -378,12 +405,24 @@ function onLink(up, mode) {
 function onStatus(s) {
   const wasMe = st.me, prevNote = st.note;
   if (s.ms !== undefined) clockOffset = s.ms - performance.now();
+  if (s.assist !== undefined) {
+    if (s.session !== st.session || s.assist !== 1) { clearRead(); releaseAll(); }
+    s.key = s.assist === 1 && s.session ? s.ticket : '';
+    if (s.stop || s.assist !== 1) stopPending = false;
+    if (s.fw && !s.released && s.confirm === pendingRead) confirmedUntil = 0;
+    if (!s.fw || s.fb < 0 || !foreground || document.hidden) clearRead();
+    else if (pendingRead && s.confirm === pendingRead) {
+      confirmedUntil = s.released ? sentAt + freshnessMs - s.fb : 0;
+      pendingRead = 0;
+      setTimeout(render, Math.max(0, confirmedUntil - performance.now()));
+    }
+  } else { clearRead(); stopPending = false; }
   st = s;
   statusReceivedAt = performance.now();
   clearTimeout(feedbackExpiry);
   if (s.fb >= 0 && s.fb < freshnessMs) feedbackExpiry = setTimeout(render, freshnessMs - s.fb);
   if (!foreground || document.hidden) st.key = '';
-  if (wasMe !== s.me || s.fw) releaseAll();
+  if (wasMe !== s.me || s.fw || !available(turn.dir ? turn.dir < 0 ? 4 : 8 : contact?.dir || 0)) releaseAll();
   if (s.note && s.note !== prevNote && s.note !== 'Freewheel on') toast(s.note);
   render();
 }
@@ -400,7 +439,7 @@ function render() {
   } else { $('volt').textContent = 'no board'; $('cell').style.width = 0; }
   $('fw').hidden = !drive; $('fx').hidden = !drive;
   $('fx').textContent = 'Lights: ' + (EFFECTS[st.fx] || EFFECTS[0]); $('fw').classList.toggle('on', fw); $('fw').setAttribute('aria-pressed', fw);
-  const released = st.fw === 2 && feedbackFresh();
+  const released = feedbackFresh() && (st.assist ? performance.now() < confirmedUntil : st.fw === 2);
   const fwLabel = released ? 'Freewheel on' : 'Freewheel requested';
   $('fw').textContent = fw ? fwLabel : 'Freewheel';
   $('fwTitle').textContent = fwLabel;
@@ -409,12 +448,33 @@ function render() {
   $('watchCover').classList.toggle('show', link.up && !st.me);
   $('watchTitle').textContent = st.drv ? 'Someone else is driving' : 'Nobody is driving';
   $('claim').hidden = !!st.drv;
-  ['tl', 'tr'].forEach(id => $(id).disabled = !drive || fw);
+  zone.setAttribute('aria-label',st.assist ? 'Drag up for Forward or down for Reverse' : 'Drive stick: up to drive, down to reverse, sideways to steer');
+  $('axes').hidden = !st.assist || !drive || fw;
+  $('fwd').classList.toggle('off', !available(1));
+  $('rev').classList.toggle('off', !available(2));
+  $('assistMessage').textContent = !st.assist ? '' :
+    performance.now() - statusReceivedAt >= freshnessMs || st.stop === 3 ? 'Vehicle status unknown' :
+    stopPending || st.stop === 1 ? 'Stop requested' : !feedbackFresh() ? 'Vehicle status unknown' : st.stop === 2 ? 'Drive inhibited' : '';
+  ['tl', 'tr'].forEach((id, i) => {
+    const button = $(id), disabled = !drive || fw || !available(i ? 8 : 4);
+    // Keep pointer capture until the held finger really lifts.
+    button.disabled = disabled && contact?.element !== button;
+    button.setAttribute('aria-disabled', String(disabled));
+  });
   sctl.classList.toggle('off', !drive);
   if (!drive && speedOpen) { speedOpen = false; sctl.classList.remove('open'); }
   if (dragging === null) { if (localMax !== null && localMax === st.max) localMax = null; drawSpeed(localMax ?? st.max ?? 40); }
   $('hint').textContent = !drive || fw ? '' : !st.key ? 'Waiting for drive permission' : !st.arm && (st.spd || st.str || stick || turn.dir) ? 'Let go, then drive'
     : stick ? 'Drive limit ' + st.max + '%' : 'Put your thumb here and drag';
+  if (st.assist && drive && !fw) {
+    const blocked = ['Forward','Reverse','Left','Right'].filter((_,i) => st.block & (1 << i));
+    const reason = (st.reason || 'Waiting for control').replaceAll('_',' ');
+    $('hint').textContent = contact && !stick && !turn.dir ? 'Lift your finger, then press again'
+      : !feedbackFresh() ? 'Waiting for fresh wheel data'
+      : st.block === 15 ? reason
+      : blocked.length ? 'Obstacle · ' + blocked.join(', ') + ' blocked'
+      : !st.arm ? reason : stick ? 'Straight only' : 'Drag up or down to drive';
+  }
 }
 
 

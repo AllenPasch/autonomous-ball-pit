@@ -1,0 +1,45 @@
+import Foundation
+
+@main
+struct SenderTests {
+    static func main() {
+        var q = BLESendQueue()
+        var writes = [String]()
+        func pump() { q.writeNext { writes.append($0) } }
+        q.push("d old 1 50 0")
+        pump()
+        precondition(writes.isEmpty)
+        q.push("r new 2 0 0")
+        pump()
+        q.push("d new 3 10 0")
+        q.push("d new 4 20 0")
+        pump()
+        precondition(writes == ["r new 2 0 0"])
+        q.complete(true)
+        pump()
+        precondition(writes.last == "d new 4 20 0")
+        q.push("d new 5 30 0")
+        q.push("r new 6 0 0")
+        q.push("d new 7 50 0")
+        q.complete(true)
+        pump()
+        precondition(writes.last == "r new 6 0 0")
+        q.push("stop")
+        q.push("hard-stop")
+        q.complete(true)
+        pump()
+        precondition(writes.last == "hard-stop")
+        q.complete(false)
+        q.push("d old 8 100 0")
+        pump()
+        precondition(writes.count == 4)
+        q.push("stop")
+        pump()
+        precondition(writes.last == "stop")
+        q = BLESendQueue()
+        q.push("d old 9 100 0")
+        pump()
+        precondition(writes.count == 5)
+        print("PASS BLE ordering, release, cancellation, failure and reconnection")
+    }
+}

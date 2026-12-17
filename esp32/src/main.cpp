@@ -1,6 +1,4 @@
-// Ball pit milestones 2-3: phone/laptop (Wi-Fi) or app (Wi-Fi/BLE) -> ESP32 -> UART -> hoverboard FOC firmware.
-// No safety sensors yet. Safety here: hold-to-drive, input expiry, release-before-move, ramps,
-// and the wheel firmware's own speed cap, ramp and serial timeout.
+// Direct builds own the motor UART. Assisted builds relay phone input to the Pi over USB.
 #include <Adafruit_NeoPixel.h>
 #include <Arduino.h>
 #include <ArduinoOTA.h>
@@ -25,6 +23,7 @@
 static WebServer http(80);
 static WebSocketsServer ws(81);
 static DNSServer dns;
+#ifndef ASSISTED_USB
 static DriveGate gate;
 static WheelWriter writer;
 static uart_dev_t *const wheelUart = UART_LL_GET_HW(UART_NUM_2);
@@ -32,16 +31,20 @@ static uint32_t lastRxPoll;
 static portMUX_TYPE txLock = portMUX_INITIALIZER_UNLOCKED;
 static hover::FeedbackParser parser;
 static WheelFeedback feedback;
+#endif
 static int driver = -1;  // allowed driver: WebSocket client number or ble::CLIENT_ID
 static uint8_t maxPct = DEFAULT_MAX_PCT;
 static Effect effect = Effect::Rainbow;
 static Adafruit_NeoPixel strip(LED_LAYOUT.total(), LED_PIN, NEO_GRB + NEO_KHZ800);
+#ifndef ASSISTED_USB
 static bool freewheel = false;  // UART silence lets the wheel board release speed control after standstill.
 static uint32_t freewheelRequestedAt = 0;
+#endif
 static bool updating = false;
 static uint32_t lastStatusMs = 0, lastLedMs = 0, noteMs = 0;
 static const char *note = "";
 
+#ifndef ASSISTED_USB
 static void setNote(const char *n) {
   note = n;
   noteMs = millis();
@@ -101,8 +104,14 @@ static void stopAll(bool hard = false) {
   freewheel = false;
 }
 
+#else
+#include "pi_relay.h"
+#endif
 // One handler for both links. `client`: WebSocket number or ble::CLIENT_ID.
 static void onConnect(int client) {
+#ifdef ASSISTED_USB
+  confirm[client]=0;
+#endif
   if (driver < 0 || driver == client) setDriver(client);
 }
 
@@ -111,23 +120,35 @@ static void onDisconnect(int client) {
 }
 
 static void handleMessage(int client, const char *msg) {
+#ifndef ASSISTED_USB
   gate.poll(millis());
+#else
+  uint32_t number;
+  if (!strncmp(msg,"confirm ",8) && wire::number(msg+8,number) && number) {
+    confirm[client]=number;changed=true;return;
+  }
+#endif
   long val;
   ControlSample sample;
   if (strcmp(msg, "stop") == 0) {  // anyone may stop
     stopAll();
+#ifndef ASSISTED_USB
     setNote("Stopped");
+#endif
   } else if (strcmp(msg, "claim") == 0) {
     if (driver < 0) setDriver(client);
   } else if (client != driver || updating) {
     return;
   } else if (strcmp(msg, "hard-stop") == 0) {
     stopAll(true);
+#ifndef ASSISTED_USB
     setNote("Hard stop");
+#endif
   } else if (sscanf(msg, "fx %ld", &val) == 1) {
     if (val >= 0 && val < (long)Effect::Count) effect = (Effect)val;
   } else if (sscanf(msg, "max %ld", &val) == 1) {
     maxPct = val < MIN_MAX_PCT ? MIN_MAX_PCT : (val > 100 ? 100 : val);
+#ifndef ASSISTED_USB
   } else if (sscanf(msg, "fw %ld", &val) == 1) {
     if (val && !freewheel) {
       if (idleFor(0)) {
@@ -143,6 +164,13 @@ static void handleMessage(int client, const char *msg) {
     }
   } else if (!freewheel && parseControl(msg, sample)) {
     gate.onInput(sample, millis());
+#else
+    char line[12];
+    snprintf(line,sizeof line,"max %u",maxPct);
+    forward(line);
+  } else if (!strcmp(msg,"fw 0") || !strcmp(msg,"fw 1") || parseControl(msg,sample)) {
+    forward(msg);
+#endif
   }
 }
 
@@ -170,6 +198,7 @@ static void pollBle() {
   }
 }
 
+#ifndef ASSISTED_USB
 // One opaque ticket is shared by several fresh samples from the current driver.
 static void statusFor(int client, uint32_t now, Drive d, uint64_t ticket, char *json, size_t size) {
   uint32_t age = now - feedback.sampledAt;
@@ -183,7 +212,9 @@ static void statusFor(int client, uint32_t now, Drive d, uint64_t ticket, char *
            key, client == driver, driver >= 0, d.speed, d.steer, gate.armed(), maxPct, fw, (int)effect, (unsigned long)now, note, fbAge, feedback.last.batVoltage, feedback.last.speedL, feedback.last.speedR, feedback.last.boardTemp);
 }
 
+#endif
 static void pushStatus(uint32_t now, Drive d) {
+#ifndef ASSISTED_USB
   if (*note && now - noteMs > 3000) note = "";
   uint64_t ticket = 0;
   if (driver >= 0 && !freewheel && !updating) {
@@ -191,6 +222,10 @@ static void pushStatus(uint32_t now, Drive d) {
     if (!gate.issue(ticket, now)) ticket = 0;
   }
   char json[240];
+#else
+  char json[480];
+  uint64_t ticket=0;
+#endif
   for (uint8_t i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) {
     if (!ws.clientIsConnected(i)) continue;
     statusFor(i, now, d, ticket, json, sizeof json);
@@ -209,6 +244,7 @@ static bool authorised() {
   return false;
 }
 
+#ifndef ASSISTED_USB
 static void setupUpdatePage() {
   http.on("/update", HTTP_GET, [] {
     if (authorised()) http.send_P(200, "text/html", UPDATE_PAGE);
@@ -247,8 +283,12 @@ static void setupUpdatePage() {
       });
 }
 
+#else
+#include "assisted_update.h"
+#endif
 void setup() {
   Serial.begin(115200);
+#ifndef ASSISTED_USB
   uart_config_t config{};
   config.baud_rate = HOVER_BAUD;
   config.data_bits = UART_DATA_8_BITS;
@@ -261,11 +301,14 @@ void setup() {
   uart_ll_rxfifo_rst(wheelUart);
   lastRxPoll = millis();
 
+#endif
   WiFi.mode(WIFI_AP);
   WiFi.softAP(AP_SSID, AP_PASSWORD);
   dns.start(53, "*", WiFi.softAPIP());  // captive portal: every name points here
+#ifndef ASSISTED_USB
   Serial.printf("Hotspot %s, open http://%s/\n", AP_SSID, WiFi.softAPIP().toString().c_str());
 
+#endif
   http.on("/", [] { http.send_P(200, "text/html", PAGE); });
   setupUpdatePage();
   http.onNotFound([] {  // phone connectivity checks land here and open the page
@@ -278,6 +321,7 @@ void setup() {
   ws.onEvent(onWs);
   ws.enableHeartbeat(1000, 1000, 2);  // drop dead TCP links after ~3 s
 
+#ifndef ASSISTED_USB
   ArduinoOTA.setHostname(HOSTNAME);
   ArduinoOTA.setPassword(OTA_PASSWORD);
   ArduinoOTA.onStart([] {
@@ -288,6 +332,7 @@ void setup() {
   ArduinoOTA.onError([](ota_error_t) { updating = false; gate.reset(); });
   ArduinoOTA.begin();
 
+#endif
   ble::begin("Ball Pit", BLE_PASSKEY);
 
   strip.begin();
@@ -296,6 +341,9 @@ void setup() {
 }
 
 static void drawLights(uint32_t now, Drive d) {
+#ifdef ASSISTED_USB
+  bool freewheel=state.fw && state.age(now)>=0;
+#endif
   LightState s = {d.speed, d.steer, freewheel, effect, now};
   for (uint16_t i = 0; i < strip.numPixels(); i++) {
     Rgb c = lights::pixel(i, LED_LAYOUT, s);
@@ -305,16 +353,29 @@ static void drawLights(uint32_t now, Drive d) {
 }
 
 void loop() {
+#ifndef ASSISTED_USB
   pollFeedback();
+#else
+  serviceRelay();
+#endif
   dns.processNextRequest();
   ws.loop();
   http.handleClient();
   pollBle();
 
+#ifndef ASSISTED_USB
   serviceWheels();
   uint32_t now = millis();
   Drive d = gate.current();
   if (now - lastStatusMs >= STATUS_MS) {
+#else
+  serviceRelay();
+  uint32_t now=millis();
+  Drive d{};
+  if (state.age(now)>=0) d={(int8_t)(state.speed/10),(int8_t)(state.steer/10)};
+  if (changed || now-lastStatusMs>=STATUS_MS) {
+    changed=false;
+#endif
     lastStatusMs = now;
     pushStatus(now, d);
   }
@@ -322,5 +383,10 @@ void loop() {
     lastLedMs = now;
     drawLights(now, d);
   }
+#ifndef ASSISTED_USB
   if (idleFor(IDLE_MS)) ArduinoOTA.handle();
+#else
+  serviceUpdate();
+#endif
+
 }
