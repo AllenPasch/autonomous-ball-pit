@@ -32,7 +32,7 @@ For a 4 m range, a vector of **4,001 rows** with two doubles needs about **63 Ki
 - A speed above the row limit fails the check. Apply the [braking and cancellation rules](sonar-assisted-manual-driving.md#what-the-pi-sends-to-the-wheels) to the affected path. Reject an unsafe start. For an immediate hazard on an active path, commit to an [automatic stop](#choosing-the-brake) immediately. Never increase a Nav2 command, synthesize a lower nonzero command or disregard a relevant stop.
 - **On release**, submit ordinary neutral on a clear path. Keep the previous path under the same lookup as the wheels slow. Recheck new echoes through standstill, including the pivot pause. Never index solely by the new zero request. A stationary-zone return outside the remaining path cannot escalate the brake.
 - **On [wheel feedback expiry](sonar-assisted-manual-driving.md#wheel-feedback-expiry-and-recovery)**, keep the same check active during normal braking. Retain the last credible motion bound, including any previously sent target still attainable. Stale data cannot shrink the bound or prove standstill. A gap alone supplies no obstacle evidence. A new immediate hazard in that path still takes priority.
-- A fixed inner hit can still dominate the lookup. In the historical example below, even the maximum pivot rate needs only 91 mm in the model. The fixed 100 mm front turn zone therefore acts first. A finer lookup alone cannot make slow turns possible inside that zone.
+- A fixed inner hit can still dominate the lookup. At full pivot in the historical example below, 91 mm of rounded travel needs at least 92 mm of clearance. The fixed 100 mm front turn zone acts first. A finer lookup alone cannot make slow turns possible inside that zone.
 
 ## Choosing the brake
 

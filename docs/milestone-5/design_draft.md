@@ -1,6 +1,6 @@
 # Milestone 5 — Sonar assistance for manual driving
 
-The [Milestone 5 design](sonar-assisted-manual-driving.md) was approved on 9 December 2026. The original review closed on 13 December and the first review loop on 14 December. The [16 December braking revision](braking.md) adds direct wheel trajectories, fixed policies and automatic obstacle braking. Its [five-round review closed on 17 December](sonar-assisted-manual-driving.md#egm-review-decisions) with all decisions recorded. Implementation and integrated testing remain ahead.
+The [Milestone 5 design](sonar-assisted-manual-driving.md) was approved on 9 December 2026. The [16 December braking revision](braking.md) adds direct wheel trajectories, fixed policies and automatic obstacle braking. The [whole-design review closed after one round](sonar-assisted-manual-driving.md#egm-review-decisions) on 17 December. Implementation and integrated testing come next.
 
 [Wheel timing and automated checks](braking.md#automated-checks) · [Braking during a turn](stopping-lookup.md#choosing-the-brake) · [Recovery after link loss](../safety-plan/stopping-and-tests.md#recovery-after-link-loss)
 
