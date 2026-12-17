@@ -4,7 +4,7 @@
 
 ## Overview
 
-In Milestone 5 a person will drive, and the Raspberry Pi will check each request locally without a map. The drive ESP32 will relay phone input over USB. A separate ESP32-S3 will read two front HC-SR04 sonars on a second USB link. [One stock Nav2 1.5.3 Collision Monitor](#velocity-polygons) sets the approach speed. In parallel, the Pi checks each raw echo against the [millimetre speed lookup](stopping-lookup.md) for the applicable paths and can veto motion. Only the Pi will send motor commands to the wheel board. The [wheel firmware](braking.md) will calculate one continuous, jerk-limited trajectory for every speed change. The new firmware and matching Pi codec are planned work.
+A person drives. The Raspberry Pi checks requests locally without a map. The drive ESP32 relays phone input over USB. A separate ESP32-S3 reads two front HC-SR04 sonars on a second USB link. One stock Nav2 1.5.3 Collision Monitor sets the approach speed. In parallel, the Pi checks each raw echo against stopping room and can veto motion. Only the Pi sends motor commands. The wheel board calculates a jerk-limited trajectory for every speed change. [Implementation and simulation results](../../pi/README.md)
 
 [Control paths](../safety-plan/README.md#who-can-command-the-wheels) · [Nav2 Collision Monitor](https://docs.nav2.org/lyrical/configuration_and_development/configuration_guide/core_servers/collision_monitor/configuring_collision_monitor_node/)
 
@@ -308,7 +308,7 @@ The diagram shows the test dimensions. Zero demand selects the stationary front 
 | Selected driver | A valid explicit [`hard-stop`](#from-the-drivers-hand-to-nav2) outside an update. The ordinary Stop button sends `stop`. The hard UART frame is `0xABCE` with both axes zero and valid checksum. |
 | Wheel firmware, independently | [No valid UART frame for 161 service calls](#stopping-distance-budget), nominally **805 ms**, with powered, enabled speed control and no overriding fault. This can follow a broken command wire, a blocked writer or a Pi restart. Losing only the return wire leaves the Pi sending brake frames during powered control. A valid frame resets the timeout counter. Use the [local watchdog setting](braking.md#watchdog-choice) or any stronger active brake. As in Milestone 3, [the board keeps braking through settling](https://github.com/AllenPasch/hoverboard-firmware-hack-ball-pit/blob/586903671b6437bfbdc04ef82a0d93ec5ee3509b/Src/util.c#L985-L1006) even if frames resume. |
 
-**The production Pi builds a millimetre-indexed C++ vector of B90 stopping thresholds at initialization.** Each row holds a maximum Forward speed and one absolute yaw rate shared by Left and Right. Use this vector to detect insufficient normal stopping room. Size any required stop separately from the same model. [Calculation, examples and recalibration](stopping-lookup.md). The five bands in the original [wall benchmark](#required-wall-replay) are historical test inputs only. Never copy those thresholds into the controller or use them as a fallback.
+**The production Pi builds a millimetre-indexed C++ vector of B90 stopping thresholds at initialization.** Each row holds two Forward bounds (ordinary and confirmed slowing) and one absolute yaw rate shared by Left and Right. Use this vector to detect insufficient normal stopping room. Size any required stop separately from the same model. [Calculation, examples and recalibration](stopping-lookup.md). The five bands in the original [wall benchmark](#required-wall-replay) are historical test inputs only. Never copy those thresholds into the controller or use them as a fallback.
 
 A proposed Nav2 command can arrive from an older clear scene. Check it against the latest raw arc before transmission. An unsafe start stays blocked. During motion, older but still valid fast wheel reports can keep protection active after the requested speed drops. The monitor’s fixed stop still applies independently of the lookup.
 
@@ -357,6 +357,8 @@ The Pi owns the motor UART and decides when the wheels report standstill. Reuse 
 At the simulated motor UART, distinguish **B90 neutral**, **committed stop with strength**, **maximum emergency zero**, **permitted nonzero** and **no bytes**. Check header, strength, axes and checksum. Run the [wheel and priority checks](braking.md#automated-checks) with the matching firmware. Check [when the Pi keeps braking and when it goes silent](#what-the-pi-sends-to-the-wheels). Report submitted commands and wheel feedback separately. Neither measures chassis travel.
 
 #### Completed experiments
+
+**17 December · paired software.** The [ARM64 Docker suite](../../pi/README.md#simulation-results) exercises the installed Pi node, one real Collision Monitor, virtual serial devices and the new wheel trajectory. All 12 fixed Forward cases passed. The moving runs exercise a [separate bound for confirmed slowing](stopping-lookup.md#what-the-row-means). Earlier experiments below retain their original wheel models.
 
 These are **historical comparisons**. The earlier wall results, including the 245 ms lookup, used different wheel limits. They do not qualify the new calibration or the new UART commands.
 
@@ -748,7 +750,7 @@ Update `tests/test_wheel_limits.c` and `tests/test_ball_pit_settings.py` with th
 
 8. **Document both installations and the evidence.** Create `pi/README.md` with the Docker build, the isolated container launch from step 1, `./pi/test/run.sh`, the headless `ros2 launch ball_pit_assist assist.launch.py` command, separate mappings for the drive relay, S3 reader and wheel board, a link to the reader’s own wiring and flashing guide, and rollback to the separate direct-drive installation. Identify the required `BALL_PIT_USART` image with the [receive-idle fix](#motor-command-interval) and [braking compatibility identifier](braking.md#motor-uart), its guarded uploader and the configured Pi 5 UART. Milestone 7 handles evidence of the image actually installed. The compatibility identifier cannot establish the exact installed revision. The Pi 5's default primary UART is on the debug header. Document crossed 3.3 V motor data lines and common ground, with the harness's 15 V conductor isolated from Pi I/O. In the paired wheel change, update the firmware README with the implemented frames, feedback bits and watchdog release rule. Update the [ESP32 README](../../esp32/README.md) with both build profiles, their matching browser upload paths and the relay protocol, the [app README](../../app/README.md) with assisted controls and refusal messages, and the [project README](../../README.md) with the Pi runbook link. All software checks are automated. Hardware observations are optional and do not gate delivery. [Raspberry Pi UART configuration](https://www.raspberrypi.com/documentation/computers/configuration.html#configure-uarts)
 
-   Link to the [completed experiments](#completed-experiments) for monitor and temporary bridge results. The production relay, reader, Pi writer, direct wheel trajectory, updated UART and integrated fault suite remain planned work.
+   Link to the [completed experiments](#completed-experiments) for monitor and temporary bridge results. See the [paired implementation and simulation results](../../pi/README.md#simulation-results) for the current builds.
 
 ## EGM review decisions
 
@@ -785,7 +787,7 @@ The subsequent review loop uses separate identifiers. Round 1 applied 17 accepte
 - R5-M1 specifies the [pivot pause](#pause-after-a-pivot). R5-M2 through M5 cover the sonar frames, [clock recovery](#clock-recovery), braking requests and container isolation. R5-M6 handles native Wi-Fi write errors.
 - R5-M9 defines one [assisted upload grant](#freewheel-and-wireless-updates) and recovery even if its reply is lost. R5-M7, M8, M10 and M11 extend the planned tests. R5-N1 through N3 fix the historical references, test table and compatibility fixture.
 
-The production implementation and integrated tests remain planned. Physical stopping performance, sensor coverage and on-vehicle timing remain unverified.
+The [automated suite](../../pi/test/run.sh) exercises the paired software. Physical stopping performance, sensor coverage and on-vehicle timing remain unverified.
 
 ### Original review outcomes
 

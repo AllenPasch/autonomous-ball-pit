@@ -4,21 +4,36 @@
 <style>body{font:16px system-ui,sans-serif;background:#17193a;color:#eee;max-width:480px;margin:auto;padding:16px}
 button{font:inherit;padding:12px 20px;border:0;border-radius:10px;background:#3d7bff;color:#fff}progress{width:100%}</style>
 </head><body>
-<h2>Update ESP32 firmware</h2>
-<p>Pick <code>firmware.bin</code> from <code>esp32/.pio/build/usb/</code>. Updates need two seconds of fresh wheel feedback showing zero speed and neutral commands, including in Freewheel.
+<h2>Update ESP32 firmware · @@PROFILE@@</h2>
+<p>Pick <code>firmware.bin</code> from <code>esp32/.pio/build/@@PROFILE@@/</code>. Updates need two seconds of fresh wheel feedback showing zero speed and neutral commands, including in Freewheel.
 Driving is blocked during the upload. The ESP32 restarts afterwards.</p>
 <input id="f" type="file" accept=".bin"><p><button id="go">Upload</button></p>
 <progress id="p" max="100" value="0"></progress><p id="msg"></p>
 <p><a href="/" style="color:#888">Back to driving</a></p>
 <script>
-document.getElementById('go').onclick = () => {
+document.getElementById('go').onclick = async () => {
   const f = document.getElementById('f').files[0], msg = document.getElementById('msg');
   if (!f) { msg.textContent = 'Choose a .bin file first'; return; }
+  let token = '';
+  if ('@@PROFILE@@' === 'assisted_usb') {
+    msg.textContent = 'Requesting update permission…';
+    try {
+      const result = await fetch('/permission?method=browser', {method:'POST', cache:'no-store'});
+      if (!result.ok) throw Error();
+      token = await result.text();
+      if (!/^[0-9a-f]{32}$/.test(token)) throw Error();
+    } catch {
+      msg.textContent = 'Permission unavailable. No file sent.';
+      return;
+    }
+  }
   const fd = new FormData(); fd.append('firmware', f, f.name);
   const x = new XMLHttpRequest();
   x.upload.onprogress = e => { document.getElementById('p').value = e.loaded / e.total * 100; };
   x.onload = () => { msg.textContent = x.responseText; };
   x.onerror = () => { msg.textContent = 'Connection lost – if the upload finished, the ESP32 is restarting.'; };
-  x.open('POST', '/update'); x.send(fd);
+  x.open('POST', '/update');
+  if (token) x.setRequestHeader('X-Grant',token);
+  x.send(fd);
 };
 </script></body></html>

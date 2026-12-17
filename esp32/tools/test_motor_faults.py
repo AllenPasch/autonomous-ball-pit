@@ -16,6 +16,7 @@ def run(image):
     with image.open('rb') as src:
         elf = ELFFile(src)
         symbols = {s.name: s['st_value'] for s in elf.get_section_by_name('.symtab').iter_symbols()}
+        ring_size = elf.get_section_by_name('.symtab').get_symbol_by_name('rx_buffer_L')[0]['st_size']
         # Use the vendor HAL layout from this build's debug info.
         uart = next(d for cu in elf.get_dwarf_info().iter_CUs() for d in cu.iter_DIEs()
                     if d.tag == 'DW_TAG_variable' and d.attributes.get('DW_AT_name')
@@ -61,8 +62,8 @@ def run(image):
         checksum = (header ^ steer ^ speed ^ int(corrupt)) & 0xffff
         frame = struct.pack('<HhhH', header, steer, speed, checksum)
         cpu.mem_write(symbols['rx_buffer_L'] + ring_pos, frame)
-        ring_pos = (ring_pos + len(frame)) % 64
-        cpu.mem_write(dma_regs + 4, struct.pack('<I', 64 - ring_pos))  # DMA_CNDTR
+        ring_pos = (ring_pos + len(frame)) % ring_size
+        cpu.mem_write(dma_regs + 4, struct.pack('<I', ring_size - ring_pos))  # DMA_CNDTR
         cpu.mem_write(symbols['uwTick'], struct.pack('<I', tick))
         call('usart2_rx_check')
         return frame
@@ -79,7 +80,7 @@ def run(image):
             receive(0, 777, last_tick + step * 5, corrupt=True)
         call('handleTimeout')
         assert read('timeoutFlgSerial', 1) == (step == 161)
-        assert read('ctrlModReq', 1) == 2 and read('ballPitHardStop', 1) == (step == 161)
+        assert read('ctrlModReq', 1) == 2 and read('ballPitStop', 1) == (214 if step == 161 else 0)
     trace_build = 'ramp_trace' in symbols
     assert ('accepted_count' in symbols) == trace_build
     assert ('accepted_frames' in symbols) == trace_build

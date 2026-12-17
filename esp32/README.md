@@ -1,10 +1,17 @@
-# ESP32 drive controller (milestones 2–3)
+# ESP32 remote control
 
-iPhone app (Wi-Fi or Bluetooth LE) or hotspot browser → ESP32 → UART → wheel board. The milestone 2 raised-wheel run used a 150 RPM speed-mode image. The separate milestone 3 candidate limits forward travel to 2.5 km/h, reverse to 0.5 km/h, turns to 3.8°/s and wheel acceleration to 5 RPM/s. The board does not report its installed speed setting. [Bench record](../docs/milestone-2/notes/2026-12-07-wheel-bench.md) · [Safety plan](../docs/safety-plan/README.md)
+A phone connects over Wi-Fi or Bluetooth LE. The same [control page](web/index.html) supports two installations. The running image selects the installation.
+
+| Installation | USB build | Hotspot update | Browser upload from repository root |
+|---|---|---|---|
+| Direct · ESP32 drives the wheels every 20 ms | `usb` | `ota` | `esp32/.pio/build/usb/firmware.bin` |
+| Assisted · ESP32 relays controls to the Pi over USB | `assisted_usb` | `assisted_ota` | `esp32/.pio/build/assisted_usb/firmware.bin` |
+
+**Assisted installation.** Disconnect D16/D17 from the wheel harness. Only the [Pi](../pi/README.md) sends motor commands. The [S3 reader](../sonar/README.md) is a different board. The status LED strip and hotspot stay on this ESP32.
 
 Board: ESP32-WROOM DevKit with CH340 USB-C (classic ESP32: Wi-Fi + Bluetooth). Not an ESP32-H2: it has no Wi-Fi.
 
-## Wiring
+## Direct wiring
 
 | ESP32 DevKit | Connects to |
 |---|---|
@@ -28,7 +35,7 @@ The mainboard's supply pins are too weak for the ESP32 (Wi-Fi/BLE peaks 300–50
 
 **LED strip:** own 5 V converter from the battery (36–42 V in, several amps out). Common ground with the ESP32. Never power it from the ESP32 or the 15 V line.
 
-## Build and flash
+## Direct build and flash
 
 ```sh
 cp include/secrets.example.h include/secrets.h   # Wi-Fi, update password, 6-digit Bluetooth PIN
@@ -41,20 +48,30 @@ The partition table (`min_spiffs.csv`, 1.9 MB app slots for Wi-Fi + BLE) only ch
 - **Browser:** join `ballpit`, open http://192.168.4.1/update (user `ballpit`, password `OTA_PASSWORD`), pick `.pio/build/usb/firmware.bin` after `pio run -e usb`, upload. The ESP32 restarts.
 - **Laptop:** join `ballpit`, `export BALLPIT_OTA_PASSWORD=...`, then `pio run -e ota -t upload`.
 
+## Assisted build and updates
+
+From `esp32/` use the same local `include/secrets.h`. Build with `pio run -e assisted_usb`. The USB upload form is `pio run -e assisted_usb -t upload --upload-port "$RELAY_PORT"`. Hotspot updates use the running update page or `pio run -e assisted_ota -t upload` with `BALLPIT_OTA_PASSWORD` set. A profile label helps select the file. It cannot certify the uploaded binary.
+
+Only an upload attempt requests permission. The Pi requires two seconds of fresh standstill evidence and no drive demand. A grant inhibits motion and allows one matching start within 10 seconds. [The build](tools/receiver_guards.py) inserts checks into local copies of the pinned browser and ArduinoOTA receivers, before accepting the body or starting flash. A started transfer retains the inhibition. Keep update credentials private. The hotspot HTTP connection has no TLS.
+
 ## Control UI (shared with the app)
 
 [`web/index.html`](web/index.html) is the single source of the controls. `tools/embed_web.py` builds it into the firmware (`src/web_pages.h`, generated), and the app bundles the same file. Join the `ballpit` hotspot; the page opens by itself (captive portal), otherwise open http://192.168.4.1/. Hold the phone sideways.
 
-- **Thumbstick (left):** appears where the thumb lands. Up drives, down reverses, sideways steers; further = faster; let go = stop.
+- **Thumbstick in direct mode (left):** appears where the thumb lands. Up drives, down reverses, sideways steers; further = faster; let go = stop.
 - **Turn (yellow):** hold to pivot on the spot.
-- **STOP (red):** works for the driver and watchers. Cancels the current driving session and ends freewheel. It can send one neutral while the previous input and feedback are fresh. Release and a new press restore driving.
+- **STOP in direct mode (red):** works for the driver and watchers. Cancels the current driving session and ends freewheel. It can send one neutral while the previous input and feedback are fresh. Release and a new press restore driving.
 - **Speed limit (right in landscape, bottom in portrait):** 10–100 % of the configured command range. With the milestone 3 firmware, 50 % allows about 1.25 km/h forward or 0.25 km/h backward. The ESP32 uses −500 for full reverse. The speed readout converts the mean absolute wheel RPM estimates using the nominal 254 mm tyre diameter. Both wheels also spin during a pivot. **Locked:** hold the lock 1 s to unlock; it locks again 4 s after the last change. Starts at 40 % after every boot.
-- **Freewheel** requires fresh zero wheel speeds and neutral commands. The ESP32 stops sending motor commands. The page shows **Freewheel requested** until fresh feedback confirms both wheel controllers have released speed control. It returns to **requested** if feedback expires. Earlier firmware cannot confirm release on screen.
+- **Direct Freewheel** requires fresh zero wheel speeds and neutral commands. The ESP32 stops sending motor commands. The page shows **Freewheel requested** until fresh feedback confirms both wheel controllers have released speed control. It returns to **requested** if feedback expires. Earlier firmware cannot confirm release on screen.
 - **Lights:** cycles Rainbow → Ball pit → Warm white → Signals only.
 - **Edge glow:** the screen edges mirror the LED strip (top = front), synced to the ESP32 clock.
 - First phone to connect drives; others watch and get **Take control** when the driver leaves.
 
-## Safety behaviour
+## Assisted behaviour
+
+The Pi owns the 250 ms ticket, direction checks, sonar veto and motor link. A gesture requests just one axis. Blocked directions and the reason appear on the page. Release and press again after cancellation. Normal Stop sends a cancellation through the relay. The Pi requests B90 on a clear path, including if wheel feedback expires. A pending obstacle brake still wins. [Status messages](../app/README.md#driving-with-assistance)
+
+## Direct behaviour
 
 The ESP32 gives the current driver a random ticket every 100 ms while motor feedback is fresh. The iPhone or browser samples its touch controls every 50 ms. A sample is eligible only until **250 ms after the ESP32 issued that ticket**. Several fresh samples may share a ticket. Lost input or 250 ms without new, checksum-valid wheel feedback ends the session and all motor transmissions, including zeros. A delayed packet or continued status traffic cannot extend the old hold.
 
@@ -73,7 +90,9 @@ WebSocket and paired BLE use the same commands. The web page and the native app 
 | `claim` | Take the free driver slot. |
 | `max <10..100>` · `fw 0\|1` · `fx <0..3>` | Driver speed limit, freewheel setting or light effect. |
 
-The ticket is 16 lowercase hex digits. The positive 32-bit sequence increases across tickets within a session. Status includes `key` for the authorised driver, `arm` for observed release, `spd/str` for the accepted driver request in percent, `fb` for conservative feedback age in milliseconds, and `l/r` for board-estimated RPM. A short BLE notification `!` means read the complete status characteristic. Status `fw` is 0 for off, 1 for requested and 2 for a fresh release confirmation after the request. The 18-byte UART feedback frame carries confirmation in bit 15 of `cmdLed`. Older firmware leaves that bit clear. The ball-pit firmware also recognises the eight-byte hard stop `CE AB 00 00 00 00 CE AB`. The ESP32 sends no further frames once input or wheel feedback expires. [UART format and powered braking](../docs/milestone-3/wheel-limits-and-timeout.md#motor-uart-commands)
+In direct mode the ticket is 16 lowercase hex digits. The positive 32-bit sequence increases across tickets within a session. Status includes `key` for the authorised driver, `arm` for observed release, `spd/str` for the accepted driver request in percent, `fb` for conservative feedback age in milliseconds, and `l/r` for board-estimated RPM. A short BLE notification `!` means read the complete status characteristic. Status `fw` is 0 for off, 1 for requested and 2 for a fresh release confirmation after the request. The 18-byte UART feedback frame carries confirmation in bit 15 of `cmdLed`. Older firmware leaves that bit clear. The ball-pit firmware also recognises the eight-byte hard stop `CE AB 00 00 00 00 CE AB`. In direct mode the ESP32 sends no further frames once input or wheel feedback expires. [UART format and powered braking](../docs/milestone-3/wheel-limits-and-timeout.md#motor-uart-commands)
+
+Assisted status carries `assist=1`, `session`, a driver-only `ticket`, `reason` and `block` (1 forward, 2 reverse, 4 left, 8 right). Legacy `key` stays empty and `fw` stays 0 or 1. The updated page asks `confirm <number>` and accepts `released` only with its matching fresh reply. The [USB records](../shared/serial_record.h) carry role, connection, sequence and CRC at 115200 baud. A new handshake drops old replies. Status polling cannot renew a driver's hold.
 
 ## LED strip
 

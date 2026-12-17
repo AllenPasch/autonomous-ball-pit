@@ -27,16 +27,21 @@ inline void buildCommand(int16_t steer, int16_t speed, uint8_t out[COMMAND_SIZE]
   put16(out + 6, checksum);
 }
 
-inline void buildHardStop(uint8_t out[COMMAND_SIZE]) {
-  put16(out, HARD_STOP_FRAME);
+inline void buildStop(uint16_t header, uint8_t out[COMMAND_SIZE]) {
+  put16(out, header);
   put16(out + 2, 0);
   put16(out + 4, 0);
-  put16(out + 6, HARD_STOP_FRAME);
+  put16(out + 6, header);
+}
+
+inline void buildHardStop(uint8_t out[COMMAND_SIZE]) {
+  buildStop(HARD_STOP_FRAME, out);
 }
 
 // Byte-wise parser. Resyncs on the start frame; drops frames with a bad checksum.
 class FeedbackParser {
  public:
+  bool partial() const { return idx_ || prevValid_; }
   bool feed(uint8_t b, Feedback &out) {
     if (idx_ == 0) {
       if (prevValid_ && (uint16_t)(prev_ | (b << 8)) == START_FRAME) {

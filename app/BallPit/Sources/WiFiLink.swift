@@ -3,14 +3,16 @@ import Foundation
 /// WebSocket to the ESP32 hotspot (ws://192.168.4.1:81). Reconnects every second while started.
 @MainActor
 final class WiFiLink {
-    private let url = URL(string: "ws://192.168.4.1:81/")!
+    private let url: URL
     private let onStatus: (String) -> Void
     private let onState: (Bool) -> Void
     private var task: URLSessionWebSocketTask?
     private var running = false
     private var generation = 0
 
-    init(onStatus: @escaping (String) -> Void, onState: @escaping (Bool) -> Void) {
+    init(onStatus: @escaping (String) -> Void, onState: @escaping (Bool) -> Void,
+         url: URL = URL(string: "ws://192.168.4.1:81/")!) {
+        self.url = url
         self.onStatus = onStatus
         self.onState = onState
     }
@@ -30,7 +32,24 @@ final class WiFiLink {
     }
 
     func send(_ text: String) {
-        task?.send(.string(text)) { _ in }
+        let gen = generation
+        task?.send(.string(text)) { [weak self] error in
+            guard error != nil else { return }
+            Task { @MainActor in self?.disconnected(gen) }
+        }
+    }
+
+    private func disconnected(_ gen: Int) {
+        guard running, gen == generation else { return }
+        generation += 1
+        let retry = generation
+        task?.cancel(with: .goingAway, reason: nil)
+        task = nil
+        onState(false)
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            if retry == generation { connect() }
+        }
     }
 
     private func connect() {
@@ -55,10 +74,7 @@ final class WiFiLink {
                     if case .string(let json) = message { self.onStatus(json) }
                     self.receive(t, gen: gen, first: false)
                 case .failure:
-                    self.onState(false)
-                    self.task = nil
-                    try? await Task.sleep(nanoseconds: 1_000_000_000)
-                    if gen == self.generation { self.connect() }
+                    self.disconnected(gen)
                 }
             }
         }

@@ -7,7 +7,13 @@ Native SwiftUI shell around the same control UI the ESP32 serves ([`../esp32/web
 
 App Store Connect: **"Ball Pit Controller"** (the name "Ball Pit" is taken), bundle ID `org.openmates.ballpit`, SKU `ballpit`, team Z9B2YFKN2X. iOS and macOS share the bundle ID.
 
-Movement requires matching app and ESP32 versions. The foreground control page samples touch under a short-lived ESP32 ticket. The native shell disconnects when inactive. Stop works independently of the ticket. [Protocol and timeouts](../esp32/README.md#protocol)
+## Driving with assistance
+
+The [ESP32 profile](../esp32/README.md) selects direct or assisted driving. The matching page uses a short-lived ticket from the ESP32 in direct mode and from the Pi in assisted mode. Stop works independently of the ticket, including for a viewer.
+
+In assisted mode, choose one direction per press. The page shows the Pi's refusal reason and disables affected directions. Lift and press again after a stop. **Stop requested** means the command is pending. **Drive inhibited** means the Pi cancelled the request. The wheels may still be slowing. **Vehicle status unknown** means the page cannot confirm the result. Freewheel stays **requested** until a fresh reply confirms release.
+
+The shell disconnects when inactive. Bluetooth sends one acknowledged write at a time and preserves a release ahead of a new hold. A failed write discards pending movement. Wi-Fi reconnects on send or receive failures. A new connection needs a new gesture.
 
 ## Layout
 

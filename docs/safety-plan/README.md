@@ -12,6 +12,8 @@ The base is a carpeted **1 × 2 m Mott Praktikus Light Nr. 11003**. The deck wit
 
 **Milestone 5 braking.** Release the control and the pit eases to a stop at **B90**. If an obstacle suddenly blocks the path, the Pi chooses the gentlest brake that fits the remaining space. If none fits, it asks for the strongest permitted stop. The Pi sends the braking strength. Once the wheel board accepts the stop, it can finish the speed changes locally even if the Pi falls behind. [What the levels mean](stopping-and-tests.md#powered-braking)
 
+**What the simulation showed.** With a wall in view throughout the approach, the model stopped about 8 cm short. With an obstacle first seen 50 cm ahead at full speed, the strongest brake still resulted in contact. The two front sonars leave blind spots. [Software tests and assumptions](../../pi/README.md#simulation-results)
+
 [Build milestones](#build-milestones) · [Control system](#who-can-command-the-wheels) · [Phone mockup](#what-the-driver-sees) · [Sensor placement and optional vehicle checks](stopping-and-tests.md)
 
 ## Build milestones

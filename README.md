@@ -9,6 +9,9 @@ A rideable ball pit for 40C3 in Hamburg, with supervised phone controls and plan
 
 ## Firmware
 
+- [Pi setup and simulated driving results](pi/README.md)
+- [ESP32 remote control and relay](esp32/README.md)
+- [ESP32-S3 sonar reader](sonar/README.md)
 - [Hoverboard wheel firmware](https://github.com/AllenPasch/hoverboard-firmware-hack-ball-pit)
 
 ## Milestones
