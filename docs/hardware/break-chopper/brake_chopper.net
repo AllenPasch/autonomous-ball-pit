@@ -1,0 +1,152 @@
+* =====================================================================================
+* brake_chopper.net  -  combined simulation netlist for the discrete brake chopper
+* Belongs to BRAKE_CHOPPER.md; circuit as drawn in bremschopper_din_gegentakt.png
+* (test build values), with the push-pull gate driver T3/T4.
+* Simulator: ngspice >= 36 (uses VDMOS, alterparam, meas). The .control block is
+* ngspice-only; for LTspice delete it and add a .tran line.
+*
+* Run all scenarios and print the key results:   ngspice -b brake_chopper.net
+* Run one scenario interactively: comment out the .control block, set the .param
+* values from the scenario table below, add a .tran line.
+*
+* Node map (same names in BRAKE_CHOPPER.md):
+*   nb  source EMF (lab supply or RPH0002 open-circuit voltage)
+*   ns  source terminal after internal resistance RIB
+*   n1  supply rail after the BMS / cut-off switch SBMS (F1 not modelled)
+*   n2  motor node / DC link (cathode of D1)
+*   b   base T1, c collector T1, a drive node (bases T3/T4), g gate T2, d drain T2, c3 collector T3
+*
+* Scenarios run by the .control block (parameter values in brackets):
+*   S1 test60      lab supply 60 V, test motor 2 ohm / 1 mH, back-EMF 49.8 -> 66.6 V, R5 12 ohm
+*   S2 rph_profile RPH0002 54.6 V (Ri 0.15 ohm) + hoverboard mainboard power profile,
+*                  full-power build: R5 3.3 ohm, D1 x2 (MBR20100CT), 8 x 220 uF
+*   S3 rph_1kW     as S2, downhill phase raised to 1 kW sustained regeneration (150-210 ms)
+*   S4 cutoff_R6   as S2, pack disconnects (BMS) at 160 ms during 427 W downhill regen, R6 fitted
+*   S5 cutoff_noR6 as S4 without R6 (shows the failure R6 fixes)
+* All models are generic approximations, not manufacturer models.
+* =====================================================================================
+
+* ---- scenario parameters (defaults = S1 test60) -------------------------------------
+.param UV=60 RIB=1m RBR=12 RPD=10k ND1=1 NC=3 KMOT=1 KMB=0 TCUT=10
+.param EMF0=49.8 EMF1=66.6 PDRV=900 PBRK=500 PHILL=427
+
+* ---- source, internal resistance, BMS cut-off switch --------------------------------
+VS    nb  0   DC {UV}
+RIB   nb  ns  {RIB}
+SBMS  ns  n1  ctl 0 SW_BMS           ; closed until t = TCUT
+VCTL  ctl 0   PWL(0 1 {TCUT} 1 {TCUT+1u} 0)
+
+* ---- brake chopper (T2 = IRL540N) -------------------------------------------------------
+R6    n1  0   {RPD}                  ; pull-down: keeps T1's reference when the source opens
+D1    n1  n2  D_MBR10100 m={ND1}     ; reverse-current blocking (m=2: MBR20100CT, both halves)
+R1    n1  b   10k
+QT1   c   b   n2 Q_2N5401            ; sensor: conducts when V(n2) > V(n1) + ~0.67 V
+R4    d   b   2.2Meg                 ; hysteresis (drain -> base)
+R2    c   a   1k
+R3    a   0   4.7k
+D2    0   a   D_ZF12                 ; 12 V clamp of drive node A
+* ---- push-pull emitter follower: fast charge and discharge of the T2 gate -----------------
+R7    n2  c3  100                    ; limits T3 collector current
+QT3   c3  a   g   Q_2N5551           ; NPN: charges the gate
+QT4   0   a   g   Q_2N5401           ; PNP: discharges the gate
+R8    g   0   47k                    ; pulls the last ~0.6 V off the gate
+R5    n2  r5  {RBR}                  ; brake resistor
+VIR5  r5  d   0                      ; ammeter for I(R5) = I_D(T2)
+MT2   d   g   0 M_IRL540N
+CBUS  n2  0   {NC*220u}              ; C1..Cn, 220 uF / 100 V each
+
+* ---- load A: test motor (active when KMOT = 1) --------------------------------------
+RM1   n2  m1  {2+(1-KMOT)*1e9}
+LM1   m1  m2  1m
+VEMK  m2  0   PWL(0 {EMF0} 20m {EMF1} 40m {EMF1} 60m {EMF0})
+
+* ---- load B: hoverboard mainboard as power sink/source (active when KMB = 1) ------------
+* P(t) > 0 motoring, < 0 regeneration; DC current limited to I_DC_MAX = 18 A
+CMB   n2  0   {KMB*282u+1p}          ; 6 x 47 uF DC link on the mainboard
+RCMB  n2  0   {10k+(1-KMB)*1e12}
+VP    pmb 0   PWL(0 0 10m {PDRV} 40m {PDRV} 50m 150 70m 150 75m {-PBRK} 125m 0 140m 0 150m {-PHILL} 210m {-PHILL} 220m 0 240m 0)
+BMB   n2  0   I = {KMB}*max(-18, min(18, V(pmb)/max(V(n2),20)))
+
+* ---- models (generic, datasheet corner values) ------------------------------------------
+.model D_MBR10100 D(Is=20u N=1.05 Rs=15m Cjo=400p M=0.5 BV=100 Ibv=1m)
+.model D_ZF12     D(Is=1n N=1 Rs=5 Cjo=50p BV=12 Ibv=5m)
+.model Q_2N5401   PNP(Is=1e-14 Bf=100 Br=4 Vaf=50 Rb=10 Rc=2.5 Cje=8p Cjc=10p Tf=0.5n Tr=50n)
+.model Q_2N5551   NPN(Is=2.5e-14 Bf=100 Br=4 Vaf=100 Rb=10 Rc=1 Cje=10p Cjc=5p Tf=0.5n Tr=50n)
+.model M_IRL540N  VDMOS(Vto=2 Kp=20 Rd=20m Rs=10m Rg=2 Cgs=1.5n Cgdmax=1n Cgdmin=80p a=0.3 Cjo=700p Is=1e-12 Rb=10m)
+.model SW_BMS     SW(Vt=0.5 Vh=0 Ron=1m Roff=1G)
+
+.control
+set noaskquit
+* positive i(vs) = current INTO the source = charging the pack/supply (must stay <= 0)
+
+echo "=== S1 test60: 60 V lab supply, test motor, R5 12 ohm ==="
+tran 1u 60m 0 1u
+let pt2 = v(d)*i(vir5)
+let pr5 = (v(n2)-v(d))*i(vir5)
+meas tran s1_um_max  MAX v(n2) from=5m to=60m
+meas tran s1_um_min  MIN v(n2) from=20m to=40m
+meas tran s1_ugs_max MAX v(g)
+meas tran s1_ir5_max MAX i(vir5)
+meas tran s1_pr5_avg AVG pr5 from=20m to=40m
+meas tran s1_pt2_avg AVG pt2 from=20m to=40m
+meas tran s1_ichg_max MAX i(vs) from=5m to=60m
+destroy all
+
+echo "=== S2 rph_profile: RPH0002 + mainboard profile, full-power build ==="
+alterparam UV=54.6
+alterparam RIB=0.15
+alterparam RBR=3.3
+alterparam ND1=2
+alterparam NC=8
+alterparam KMOT=0
+alterparam KMB=1
+reset
+tran 2u 240m 0 2u
+let pd1 = (v(n1)-v(n2))*(-i(vs))
+let pt2 = v(d)*i(vir5)
+meas tran s2_udc_max  MAX v(n2) from=1m to=240m
+meas tran s2_udc_brake MAX v(n2) from=75m to=125m
+meas tran s2_udc_hill MAX v(n2) from=150m to=210m
+let ipack = -i(vs)
+meas tran s2_ipack_drive AVG ipack from=15m to=40m
+meas tran s2_pd1_drive AVG pd1 from=15m to=40m
+meas tran s2_pt2_hill AVG pt2 from=160m to=210m
+let pr5 = (v(n2)-v(d))*i(vir5)
+meas tran s2_pr5_hill AVG pr5 from=160m to=210m
+meas tran s2_ichg_max MAX i(vs) from=1m to=240m
+destroy all
+
+echo "=== S3 rph_1kW: as S2, 1 kW sustained regeneration 150-210 ms ==="
+alterparam PHILL=1000
+reset
+tran 2u 240m 0 2u
+let pt2 = v(d)*i(vir5)
+let pr5 = (v(n2)-v(d))*i(vir5)
+meas tran s3_udc_regen MAX v(n2) from=150m to=210m
+meas tran s3_ir5_max MAX i(vir5) from=150m to=210m
+meas tran s3_pr5_regen AVG pr5 from=180m to=210m
+meas tran s3_pt2_regen AVG pt2 from=180m to=210m
+meas tran s3_ichg_max MAX i(vs) from=1m to=240m
+destroy all
+
+echo "=== S4 cutoff_R6: pack opens at 160 ms during 427 W regen, R6 fitted ==="
+alterparam PHILL=427
+alterparam TCUT=160m
+reset
+tran 2u 240m 0 2u
+meas tran s4_udc_after MAX v(n2) from=160m to=240m
+meas tran s4_un1_after MAX v(n1) from=161m to=210m
+meas tran s4_ugs_after MIN v(g) from=165m to=205m
+destroy all
+
+echo "=== S5 cutoff_noR6: same without R6 ==="
+alterparam RPD=1e12
+reset
+tran 2u 240m 0 2u
+meas tran s5_udc_after MAX v(n2) from=160m to=240m
+meas tran s5_un1_after MAX v(n1) from=161m to=210m
+meas tran s5_ugs_after MAX v(g) from=165m to=205m
+destroy all
+quit
+.endc
+.end
